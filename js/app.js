@@ -1,6 +1,13 @@
 (function () {
-    var APP_VERSION = '1.1.1';
+    var APP_VERSION = '1.2.0';
     var CONFIRM_MS = 2500;
+    // Taps this soon after a screen change are ignored, so a double tap can't hit the next screen.
+    var GHOST_TAP_MS = 350;
+    // Start/stop and reset/home each ignore a second tap this soon (double tap = one action).
+    var CONTROL_DEBOUNCE_MS = 450;
+    // A saved session older than this was closed on purpose, not lost to a crash or reload.
+    var SESSION_RESTORE_MS = 2 * 60 * 1000;
+    var SESSION_SAVE_EVERY_MS = 10 * 1000;
     var $ = function (id) { return document.getElementById(id); };
     var S = Timer.State;
 
@@ -57,7 +64,7 @@
         toast: $('toast')
     };
 
-    function pad2(n) { return String(n).padStart(2, '0'); }
+    function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
     function formatClock(totalSec) {
         return Math.floor(totalSec / 60) + ':' + pad2(totalSec % 60);
@@ -74,15 +81,21 @@
 
     // ── Navigation ──
     // Sub-screens are pushed onto browser history so the browser / Android back button works.
+    var lastScreenChangeAt = 0;
+
     function setScreen(name) {
         var prev = currentScreen;
         if (prev === name) return;
         if (prev === 'settings') applySoundSettings();
-        if (prev === 'timer') Sound.stopKeepAlive();
+        if (prev === 'timer') {
+            Sound.stopKeepAlive();
+            Settings.clearSession();
+        }
         Object.keys(screens).forEach(function (k) {
             screens[k].classList.toggle('active', k === name);
         });
         currentScreen = name;
+        lastScreenChangeAt = Date.now();
         if (name === 'timer') Sound.startKeepAlive();
         updateKeepScreenOn();
     }
@@ -90,12 +103,21 @@
     function navigate(name) {
         if (name === currentScreen) return;
         if (name === 'dashboard') {
+            // Switch now; the popstate that history.back() fires later is then a no-op.
+            setScreen('dashboard');
             history.back();
             return;
         }
         history.pushState({ screen: name }, '');
         setScreen(name);
     }
+
+    document.addEventListener('click', function (e) {
+        if (Date.now() - lastScreenChangeAt < GHOST_TAP_MS) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
 
     window.addEventListener('popstate', function (e) {
         var target = (e.state && e.state.screen) || 'dashboard';
@@ -118,13 +140,18 @@
         return parseInt(p[0], 10) * 60 + parseInt(p[1], 10);
     }
 
+    function isAllDaySchedule() {
+        return appSettings.scheduleStart === appSettings.scheduleEnd;
+    }
+
     function isScheduleActive() {
         if (!appSettings.scheduleEnabled) return false;
+        if (isAllDaySchedule()) return true;
         var now = new Date();
         var cur = now.getHours() * 60 + now.getMinutes();
         var sm = toMinutes(appSettings.scheduleStart);
         var em = toMinutes(appSettings.scheduleEnd);
-        return sm <= em ? (cur >= sm && cur < em) : (cur >= sm || cur < em);
+        return sm < em ? (cur >= sm && cur < em) : (cur >= sm || cur < em);
     }
 
     function updateKeepScreenOn() {
@@ -154,14 +181,18 @@
 
         if (appSettings.scheduleEnabled) {
             els.scheduleBadge.classList.remove('hidden');
-            els.scheduleText.textContent =
-                appSettings.scheduleStart + ' ~ ' + appSettings.scheduleEnd +
-                (isScheduleActive() ? '  운영중' : '  대기중');
+            els.scheduleText.textContent = isAllDaySchedule()
+                ? '24시간 운영중'
+                : appSettings.scheduleStart + ' ~ ' + appSettings.scheduleEnd +
+                    (isScheduleActive() ? '  운영중' : '  대기중');
         } else {
             els.scheduleBadge.classList.add('hidden');
         }
 
         updateKeepScreenOn();
+        if (currentScreen === 'timer' && Date.now() - lastSessionSaveAt >= SESSION_SAVE_EVERY_MS) {
+            saveSession();
+        }
     }
 
     // Aligned to the start of each second so the clock never skips a digit.
@@ -255,8 +286,40 @@
     function startTimer(preset) {
         Sound.unlock();
         lastTickSec = -1;
+        timerPreset = preset;
         Timer.configure(preset);
         navigate('timer');
+    }
+
+    // ── Session recovery ──
+    var timerPreset = null;
+    var lastSessionSaveAt = 0;
+
+    function saveSession() {
+        lastSessionSaveAt = Date.now();
+        if (currentScreen !== 'timer' || !timerPreset || Timer.getState() === S.IDLE) {
+            Settings.clearSession();
+            return;
+        }
+        var snap = Timer.snapshot();
+        snap.preset = timerPreset;
+        snap.savedAt = Date.now();
+        Settings.saveSession(snap);
+    }
+
+    // After a crash or reload in the middle of a class, continue the running timer.
+    function restoreSession() {
+        var snap = Settings.loadSession();
+        Settings.clearSession();
+        if (!snap || !(Date.now() - snap.savedAt < SESSION_RESTORE_MS)) return;
+        var preset = Settings.normalizePreset(snap.preset);
+        if (!preset || !Timer.restore(snap, preset)) return;
+        timerPreset = preset;
+        lastTickSec = Math.ceil(Timer.getStatus().remainingMs / 1000);
+        history.pushState({ screen: 'timer' }, '');
+        setScreen('timer');
+        saveSession();
+        showToast('진행 중이던 타이머를 이어서 표시합니다');
     }
 
     function updateTimerDisplay(status) {
@@ -267,7 +330,9 @@
 
         setText(els.cdMinNum, 'min', twoLine ? String(m) : '');
         setText(els.cdSecLine, 'sec', twoLine ? pad2(sec % 60) : String(sec));
-        var cdClass = twoLine ? 'two-line' : (sec <= 9 ? 'single-digit' : '');
+        var cdClass = twoLine
+            ? (m >= 10 ? 'two-line wide-min' : 'two-line')
+            : (sec <= 9 ? 'single-digit' : '');
         if (view.cdClass !== cdClass) {
             view.cdClass = cdClass;
             els.countdown.className = cdClass;
@@ -324,21 +389,33 @@
         if (appSettings.vibrateOn) Bridge.vibrate([200, 100, 200]);
     });
 
-    els.btnStart.addEventListener('click', function () {
+    function debounced(fn) {
+        var lastAt = 0;
+        return function () {
+            var now = Date.now();
+            if (now - lastAt < CONTROL_DEBOUNCE_MS) return;
+            lastAt = now;
+            fn();
+        };
+    }
+
+    els.btnStart.addEventListener('click', debounced(function () {
         Sound.unlock();
         var s = Timer.getState();
         if (s === S.RUNNING || s === S.RESTING) Timer.pause();
         else Timer.start();
-    });
+        saveSession();
+    }));
 
-    els.btnReset.addEventListener('click', function () {
+    els.btnReset.addEventListener('click', debounced(function () {
         if (Timer.getState() === S.IDLE) {
             navigate('dashboard');
             return;
         }
         lastTickSec = -1;
         Timer.reset();
-    });
+        saveSession();
+    }));
 
     // ── Preset Edit ──
     var editRoundSec = 300;
@@ -489,8 +566,8 @@
     els.btnSaveAppSettings.addEventListener('click', function () {
         appSettings = Settings.normalizeAppSettings({
             scheduleEnabled: els.asEnabled.checked,
-            scheduleStart: els.asStart.value,
-            scheduleEnd: els.asEnd.value,
+            scheduleStart: els.asStart.value || appSettings.scheduleStart,
+            scheduleEnd: els.asEnd.value || appSettings.scheduleEnd,
             soundOn: els.asSound.checked,
             volume: readVolume(),
             vibrateOn: els.asVibrate.checked,
@@ -499,6 +576,8 @@
         });
         Settings.saveAppSettings(appSettings);
         applySoundSettings();
+        // Editing the schedule is not the schedule ending: don't let the save itself dim the screen.
+        lastScheduleActive = isScheduleActive();
         updateClock();
         navigate('dashboard');
     });
@@ -514,12 +593,43 @@
         btn.addEventListener('click', function () { navigate('dashboard'); });
     });
 
-    // Lets the Android shell refresh the page only when nothing is in progress.
     window.BJJApp = {
+        // Lets the Android shell refresh the page only when nothing is in progress.
         canReload: function () {
             return currentScreen === 'dashboard' && Timer.getState() === S.IDLE;
+        },
+        // Android back button. Returns 'exit' only when leaving the app is safe.
+        onBack: function () {
+            if (currentScreen === 'dashboard') return 'exit';
+            if (currentScreen === 'timer' && Timer.getState() !== S.IDLE) {
+                showToast('리셋한 뒤 나갈 수 있어요');
+                return 'handled';
+            }
+            navigate('dashboard');
+            return 'handled';
         }
     };
+
+    // Timers are throttled while hidden; catch the display up the moment the screen comes back.
+    // Going hidden is also the last reliable moment to save before the app may be killed.
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState !== 'visible') {
+            saveSession();
+            return;
+        }
+        Timer.refresh();
+        updateClock();
+    });
+
+    // Browsers keep audio locked until a touch; any tap anywhere unlocks it.
+    document.addEventListener('pointerdown', function () { Sound.unlock(); }, true);
+
+    // Browser only: warn before a reload or tab close would wipe a running timer.
+    window.addEventListener('beforeunload', function (e) {
+        if (Bridge.isAndroidWebView() || Timer.getState() === S.IDLE) return;
+        e.preventDefault();
+        e.returnValue = '';
+    });
 
     // ── Init ──
     history.replaceState({ screen: 'dashboard' }, '');
@@ -527,5 +637,6 @@
         'BJJ Timer v' + APP_VERSION + (Bridge.isAndroidWebView() ? ' · Android' : ' · Web');
     applySoundSettings();
     renderPresets();
+    restoreSession();
     scheduleClock();
 })();

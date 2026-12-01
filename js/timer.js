@@ -19,8 +19,32 @@ var Timer = (function () {
     var remainingMs = 0;
     var phaseEnd = 0;
     var endFired = false;
+    // Set when a zero-rest round start was passed over by a pause; the bell rings on resume.
+    var pendingStartBell = false;
     var loopId = null;
     var listeners = {};
+
+    // While visible the timer runs on a monotonic clock, so the device correcting its wall clock
+    // mid-round can't shorten or stretch the round. While hidden (screen off, CPU may sleep) it
+    // follows the wall clock, which keeps counting through sleep.
+    var hasPerf = typeof performance !== 'undefined' && typeof performance.now === 'function';
+    var hasDoc = typeof document !== 'undefined';
+    var clockOffset = hasPerf ? Date.now() - performance.now() : 0;
+
+    function resyncClock() {
+        if (hasPerf) clockOffset = Date.now() - performance.now();
+    }
+
+    function clock() {
+        if (!hasPerf) return Date.now();
+        if (hasDoc && document.visibilityState === 'hidden') {
+            resyncClock();
+            return Date.now();
+        }
+        return performance.now() + clockOffset;
+    }
+
+    if (hasDoc) document.addEventListener('visibilitychange', resyncClock);
 
     function on(event, fn) {
         (listeners[event] = listeners[event] || []).push(fn);
@@ -55,8 +79,10 @@ var Timer = (function () {
 
     function advance(startAt, now, silent) {
         var next = phase === 'round' && Settings.getRestMs(preset) > 0 ? 'rest' : 'round';
-        if (phase === 'round' && next === 'round' && !silent && now - startAt < STALE_EVENT_MS) {
-            emit('roundStart');
+        if (phase === 'round' && next === 'round') {
+            // Zero rest: the next round's start bell follows right after the end bell.
+            if (silent) pendingStartBell = true;
+            else if (now - startAt < STALE_EVENT_MS) emit('roundStart');
         }
         phase = next;
         state = activeStateOf(next);
@@ -83,7 +109,7 @@ var Timer = (function () {
 
     function update() {
         if (isActive()) {
-            var now = Date.now();
+            var now = clock();
             settle(now);
             remainingMs = Math.max(0, phaseEnd - now);
         }
@@ -97,7 +123,7 @@ var Timer = (function () {
 
     function start() {
         if (!preset) return;
-        var now = Date.now();
+        var now = clock();
         if (state === State.IDLE) {
             phase = 'round';
             state = State.RUNNING;
@@ -108,6 +134,10 @@ var Timer = (function () {
         } else if (state === State.PAUSED) {
             state = activeStateOf(phase);
             phaseEnd = now + remainingMs;
+            if (pendingStartBell) {
+                pendingStartBell = false;
+                emit('roundStart');
+            }
         } else {
             return;
         }
@@ -117,7 +147,7 @@ var Timer = (function () {
 
     function pause() {
         if (!isActive()) return;
-        var now = Date.now();
+        var now = clock();
         settle(now);
         // Paused during the 0-hold: move straight to the next period so resuming works.
         if (now >= phaseEnd) advance(now, now, true);
@@ -134,7 +164,12 @@ var Timer = (function () {
         totalMs = preset ? durationOf('round') : 0;
         remainingMs = totalMs;
         endFired = false;
+        pendingStartBell = false;
         emit('update', getStatus());
+    }
+
+    function refresh() {
+        if (isActive()) update();
     }
 
     function getStatus() {
@@ -150,6 +185,49 @@ var Timer = (function () {
 
     function getState() { return state; }
 
+    // Snapshot of a session in progress. phaseEnd is on the wall-clock scale, so a reloaded page
+    // can continue it.
+    function snapshot() {
+        return {
+            state: state,
+            phase: phase,
+            remainingMs: remainingMs,
+            phaseEnd: phaseEnd,
+            endFired: endFired,
+            pendingStartBell: pendingStartBell
+        };
+    }
+
+    function restore(s, p) {
+        var allowed = [State.RUNNING, State.RESTING, State.PAUSED];
+        if (!s || !p || allowed.indexOf(s.state) === -1) return false;
+        if (s.phase !== 'round' && s.phase !== 'rest') return false;
+        if (!isFinite(s.remainingMs) || !isFinite(s.phaseEnd)) return false;
+        if (s.phase === 'rest' && Settings.getRestMs(p) <= 0) return false;
+        if (s.state !== State.PAUSED && s.state !== activeStateOf(s.phase)) return false;
+
+        stopLoop();
+        preset = p;
+        state = s.state;
+        phase = s.phase;
+        totalMs = durationOf(phase);
+        remainingMs = Math.max(0, Math.min(totalMs, s.remainingMs));
+        phaseEnd = s.phaseEnd;
+        endFired = !!s.endFired;
+        pendingStartBell = !!s.pendingStartBell;
+        if (state === State.PAUSED && remainingMs <= 0) {
+            reset();
+            return false;
+        }
+        if (isActive()) {
+            startLoop();
+            update();
+        } else {
+            emit('update', getStatus());
+        }
+        return true;
+    }
+
     return {
         State: State,
         on: on,
@@ -157,7 +235,10 @@ var Timer = (function () {
         start: start,
         pause: pause,
         reset: reset,
+        refresh: refresh,
         getStatus: getStatus,
-        getState: getState
+        getState: getState,
+        snapshot: snapshot,
+        restore: restore
     };
 })();

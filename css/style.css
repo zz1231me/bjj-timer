@@ -33,6 +33,9 @@ html, body {
     text-size-adjust: 100%;
     user-select: none;
     -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    /* No pull-to-refresh / bounce: a stray swipe must never reload a running timer. */
+    overscroll-behavior: none;
 }
 
 button { touch-action: manipulation; }
@@ -42,8 +45,12 @@ button:focus-visible,
     outline-offset: 2px;
 }
 
-#app { position: fixed; inset: 0; }
-.screen { position: absolute; inset: 0; display: none; flex-direction: column; }
+/* top/right/bottom/left as well as inset: older Android WebViews don't know inset. */
+#app { position: fixed; top: 0; right: 0; bottom: 0; left: 0; }
+.screen {
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+    display: none; flex-direction: column;
+}
 .screen.active { display: flex; }
 .hidden { display: none !important; }
 
@@ -54,6 +61,7 @@ button:focus-visible,
     padding: 0 20px 88px;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
 }
 
 .dash-header {
@@ -154,7 +162,7 @@ button:focus-visible,
 .preset-edit-btn {
     width: 48px; height: 48px;
     display: flex; align-items: center; justify-content: center;
-    color: var(--t3); background: none; border: none;
+    color: var(--t2); background: none; border: none;
     cursor: pointer; flex-shrink: 0; border-radius: 8px;
     margin-left: 6px;
 }
@@ -239,29 +247,42 @@ button:focus-visible,
 
 /*
  * Sizes follow the digit count, not the timer state, so pausing never changes the size.
- * Each rule is given twice: the vw/px fallback, then a version capped by the free height
- * (cqh) so the digits can't be clipped on tablets, desktops or landscape screens.
+ * Each size is declared three times, newest last; a browser keeps the last one it understands:
+ * plain vw (very old WebViews), vw capped in px, then vw capped by the free height (cqh) so
+ * the digits can't be clipped on tablets, desktops or landscape screens.
  */
 #cd-sec-line {
+    font-size: 80vw;
     font-size: min(80vw, 480px);
     font-size: min(80vw, 92cqh);
 }
 
 #countdown.single-digit #cd-sec-line {
+    font-size: 105vw;
     font-size: min(105vw, 620px);
     font-size: min(105vw, 92cqh);
 }
 
 #countdown.two-line #cd-min-line {
     display: block;
+    font-size: 72vw;
     font-size: min(72vw, 420px);
     font-size: min(72vw, 52cqh);
+    margin-bottom: 6px;
     margin-bottom: min(1vw, 6px);
 }
 
 #countdown.two-line #cd-sec-line {
+    font-size: 52vw;
     font-size: min(52vw, 300px);
     font-size: min(52vw, 37cqh);
+}
+
+/* 10 minutes or more: "10m" at 72vw is wider than the screen. */
+#countdown.two-line.wide-min #cd-min-line {
+    font-size: 54vw;
+    font-size: min(54vw, 315px);
+    font-size: min(54vw, 52cqh);
 }
 
 /* ── Timer Bars (top + bottom) ── */
@@ -397,6 +418,7 @@ button:focus-visible,
 .sheet-body {
     flex: 1; overflow-y: auto;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
     padding: 4px 20px 32px;
 }
 
@@ -490,7 +512,7 @@ button:focus-visible,
 }
 .toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
 .toggle-track {
-    position: absolute; inset: 0;
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0;
     background: var(--t4); border-radius: 28px;
     cursor: pointer; transition: background 0.25s;
 }

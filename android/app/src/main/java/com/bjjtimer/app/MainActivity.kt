@@ -16,9 +16,11 @@ import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -45,6 +47,7 @@ class MainActivity : AppCompatActivity() {
         const val KEY_ORIGINAL_VOLUME = "original_music_volume"
     }
 
+    private lateinit var container: FrameLayout
     private lateinit var webView: WebView
     private val handler = Handler(Looper.getMainLooper())
 
@@ -52,7 +55,22 @@ class MainActivity : AppCompatActivity() {
     private var retriedFromCache = false
     private var showingOfflinePage = false
 
-    @SuppressLint("SetJavaScriptEnabled")
+    // The page decides what back means (previous screen, ignore while a timer runs, or exit),
+    // so a running timer can never be closed by the back button.
+    private val backCallback = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+            webView.evaluateJavascript(
+                "(function(){try{return window.BJJApp?BJJApp.onBack():'none';}catch(e){return 'none';}})()"
+            ) { result ->
+                when (result) {
+                    "\"handled\"" -> Unit
+                    "\"exit\"" -> exitApp()
+                    else -> if (webView.canGoBack()) webView.goBack() else exitApp()
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -62,16 +80,50 @@ class MainActivity : AppCompatActivity() {
 
         recoverMusicVolume()
 
-        try {
-            webView = WebView(this)
-        } catch (e: Exception) {
+        container = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        setContentView(container)
+        ViewCompat.setOnApplyWindowInsetsListener(container) { v, insets ->
+            // Keep the page clear of a camera notch / punch hole; the strip stays black.
+            val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(cutout.left, cutout.top, cutout.right, cutout.bottom)
+            if (insets.isVisible(WindowInsetsCompat.Type.navigationBars()) ||
+                insets.isVisible(WindowInsetsCompat.Type.statusBars())
+            ) {
+                handler.removeCallbacksAndMessages(null)
+                handler.postDelayed({ applyFullscreen() }, 500)
+            }
+            WindowInsetsCompat.CONSUMED
+        }
+
+        if (!createWebView()) {
             Toast.makeText(this, "WebView 초기화 실패", Toast.LENGTH_LONG).show()
             finish()
             return
         }
+        applyFullscreen()
+        onBackPressedDispatcher.addCallback(this, backCallback)
 
-        webView.setBackgroundColor(Color.BLACK)
-        webView.settings.apply {
+        if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
+            webView.loadUrl(TIMER_URL)
+        }
+    }
+
+    private fun exitApp() {
+        backCallback.isEnabled = false
+        onBackPressedDispatcher.onBackPressed()
+        backCallback.isEnabled = true
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createWebView(): Boolean {
+        val view = try {
+            WebView(this)
+        } catch (e: Exception) {
+            return false
+        }
+
+        view.setBackgroundColor(Color.BLACK)
+        view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
@@ -82,42 +134,32 @@ class MainActivity : AppCompatActivity() {
             // The layout sizes the countdown from the viewport; system font scaling would clip it.
             textZoom = 100
         }
-        webView.webViewClient = AppWebViewClient()
-        webView.webChromeClient = WebChromeClient()
-        webView.addJavascriptInterface(WebAppInterface(this), "AndroidBridge")
+        view.webViewClient = AppWebViewClient()
+        view.webChromeClient = WebChromeClient()
+        view.addJavascriptInterface(WebAppInterface(this), "AndroidBridge")
 
-        setContentView(webView)
-        applyFullscreen()
-
-        ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
-            if (insets.isVisible(WindowInsetsCompat.Type.navigationBars()) ||
-                insets.isVisible(WindowInsetsCompat.Type.statusBars())
-            ) {
-                handler.removeCallbacksAndMessages(null)
-                handler.postDelayed({ applyFullscreen() }, 500)
-            }
-            WindowInsetsCompat.CONSUMED
-        }
-
-        // The web app keeps its screens in history, so back walks the app's screens first.
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (webView.canGoBack()) {
-                    webView.goBack()
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
-                    isEnabled = true
-                }
-            }
-        })
-
-        if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
-            webView.loadUrl(TIMER_URL)
-        }
+        webView = view
+        container.addView(
+            view,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        )
+        return true
     }
 
     private inner class AppWebViewClient : WebViewClient() {
+
+        // On low-memory tablets the renderer can be killed during a long session. Without this
+        // the whole app crashes; instead, build a fresh WebView and reload.
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            if (view !== webView) return true
+            container.removeView(view)
+            view.destroy()
+            mainFrameFailed = false
+            retriedFromCache = false
+            showingOfflinePage = false
+            if (createWebView()) webView.loadUrl(TIMER_URL) else finish()
+            return true
+        }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             if (isAppUrl(request.url)) return false

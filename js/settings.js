@@ -1,6 +1,7 @@
 var Settings = (function () {
     var PRESETS_KEY = 'bjj-presets';
     var APP_KEY = 'bjj-app-settings';
+    var SESSION_KEY = 'bjj-session';
     var NAME_MAX = 20;
     var TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
     var idSeq = 0;
@@ -102,6 +103,24 @@ var Settings = (function () {
         try { localStorage.setItem(APP_KEY, JSON.stringify(s)); } catch (e) {}
     }
 
+    // A timer session in progress, kept so a crashed or reloaded page can pick it back up.
+    function loadSession() {
+        try {
+            var raw = localStorage.getItem(SESSION_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function saveSession(s) {
+        try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch (e) {}
+    }
+
+    function clearSession() {
+        try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+    }
+
     function getRoundMs(preset) {
         return (preset.roundMin * 60 + preset.roundSec) * 1000;
     }
@@ -118,6 +137,9 @@ var Settings = (function () {
         saveAppSettings: saveAppSettings,
         normalizePreset: normalizePreset,
         normalizeAppSettings: normalizeAppSettings,
+        loadSession: loadSession,
+        saveSession: saveSession,
+        clearSession: clearSession,
         generateId: generateId,
         getRoundMs: getRoundMs,
         getRestMs: getRestMs
