@@ -1,65 +1,70 @@
 var Bridge = (function () {
     var wakeLockSentinel = null;
+    var wakeLockPending = false;
+    var wantWakeLock = false;
 
     function isAndroidWebView() {
         return typeof window.AndroidBridge !== 'undefined';
     }
 
     function keepScreenOn(on) {
+        on = !!on;
         if (isAndroidWebView()) {
-            window.AndroidBridge.keepScreenOn(on);
+            try { window.AndroidBridge.keepScreenOn(on); } catch (e) {}
             return;
         }
-        if (on) {
-            requestWebWakeLock();
-        } else {
-            releaseWebWakeLock();
-        }
+        wantWakeLock = on;
+        if (on) requestWebWakeLock();
+        else releaseWebWakeLock();
     }
 
     function requestWebWakeLock() {
-        if (!('wakeLock' in navigator)) return;
+        if (!('wakeLock' in navigator) || wakeLockSentinel || wakeLockPending) return;
+        wakeLockPending = true;
         navigator.wakeLock.request('screen').then(function (sentinel) {
+            wakeLockPending = false;
+            if (!wantWakeLock) {
+                sentinel.release();
+                return;
+            }
             wakeLockSentinel = sentinel;
             sentinel.addEventListener('release', function () {
-                wakeLockSentinel = null;
+                if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
             });
-        }).catch(function () { /* ignore */ });
+        }).catch(function () {
+            wakeLockPending = false;
+        });
     }
 
     function releaseWebWakeLock() {
         if (wakeLockSentinel) {
-            wakeLockSentinel.release();
+            var s = wakeLockSentinel;
             wakeLockSentinel = null;
+            s.release().catch(function () {});
         }
     }
 
-    function setFullscreen(on) {
+    // The browser drops the wake lock whenever the page is hidden; take it back only if still wanted.
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && wantWakeLock) requestWebWakeLock();
+    });
+
+    function screenOff() {
         if (isAndroidWebView()) {
-            window.AndroidBridge.setFullscreen(on);
-            return;
-        }
-        if (on) {
-            var el = document.documentElement;
-            var rfs = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen;
-            if (rfs) rfs.call(el);
-        } else {
-            var efs = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen;
-            if (efs) efs.call(document);
+            try { window.AndroidBridge.screenOff(); } catch (e) {}
         }
     }
 
-    function vibrate(ms) {
+    function vibrate(pattern) {
         if (isAndroidWebView()) {
-            if (Array.isArray(ms)) {
-                window.AndroidBridge.vibratePattern(ms.join(','));
-            } else {
-                window.AndroidBridge.vibrate(ms);
-            }
+            try {
+                if (Array.isArray(pattern)) window.AndroidBridge.vibratePattern(pattern.join(','));
+                else window.AndroidBridge.vibrate(pattern);
+            } catch (e) {}
             return;
         }
         if (navigator.vibrate) {
-            navigator.vibrate(ms);
+            try { navigator.vibrate(pattern); } catch (e) {}
         }
     }
 
@@ -76,48 +81,12 @@ var Bridge = (function () {
         }
     }
 
-    document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'visible' && wakeLockSentinel === null) {
-            requestWebWakeLock();
-        }
-    });
-
-    function setDeviceVolume(percent) {
-        if (isAndroidWebView()) {
-            try {
-                var max = window.AndroidBridge.getMaxVolume();
-                var level = Math.round(max * percent / 100);
-                window.AndroidBridge.setVolume(level);
-            } catch (e) {}
-        }
-    }
-
-    function screenOff() {
-        if (isAndroidWebView()) {
-            try { window.AndroidBridge.screenOff(); } catch (e) {}
-        }
-    }
-
-    function getDeviceVolume() {
-        if (isAndroidWebView()) {
-            try {
-                var cur = window.AndroidBridge.getVolume();
-                var max = window.AndroidBridge.getMaxVolume();
-                return max > 0 ? Math.round(cur * 100 / max) : 80;
-            } catch (e) {}
-        }
-        return -1;
-    }
-
     return {
         isAndroidWebView: isAndroidWebView,
         keepScreenOn: keepScreenOn,
         screenOff: screenOff,
-        setFullscreen: setFullscreen,
         vibrate: vibrate,
         requestAudioFocus: requestAudioFocus,
-        abandonAudioFocus: abandonAudioFocus,
-        setDeviceVolume: setDeviceVolume,
-        getDeviceVolume: getDeviceVolume
+        abandonAudioFocus: abandonAudioFocus
     };
 })();

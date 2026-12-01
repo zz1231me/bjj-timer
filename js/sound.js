@@ -1,31 +1,46 @@
 var Sound = (function () {
-    var ctx;
+    var ctx = null;
     var volumeLevel = 1.0;
     var bellDuration = 1;
 
     function getCtx() {
-        if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-        if (ctx.state === 'suspended') ctx.resume();
+        if (!ctx) {
+            var AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            ctx = new AC();
+        }
+        if (ctx.state !== 'running' && ctx.resume) {
+            var p = ctx.resume();
+            if (p && p.catch) p.catch(function () {});
+        }
         return ctx;
     }
 
-    function unlock() {
+    // Swallows audio errors so a sound problem can never break the timer loop.
+    function safely(fn) {
         try {
-            var c = getCtx();
-            var buf = c.createBuffer(1, 1, 22050);
-            var src = c.createBufferSource();
-            src.buffer = buf;
-            src.connect(c.destination);
-            src.start(0);
+            if (getCtx()) fn();
         } catch (e) {}
     }
 
+    function unlock() {
+        safely(function () {
+            var c = getCtx();
+            var src = c.createBufferSource();
+            src.buffer = c.createBuffer(1, 1, 22050);
+            src.connect(c.destination);
+            src.start(0);
+        });
+    }
+
     function setVolume(v) {
-        volumeLevel = Math.max(0, Math.min(1.5, v / 100));
+        v = Number(v);
+        volumeLevel = isNaN(v) ? 1 : Math.max(0, Math.min(1.5, v / 100));
     }
 
     function setBellDuration(sec) {
-        bellDuration = Math.max(1, Math.min(3, sec));
+        sec = Number(sec);
+        bellDuration = isNaN(sec) ? 1 : Math.max(1, Math.min(3, sec));
     }
 
     function makeTone(freq, type, duration, vol, startTime) {
@@ -46,18 +61,12 @@ var Sound = (function () {
     }
 
     // Type 1: 삐! (1000Hz square)
-    function type1Start(dur) {
-        makeTone(1000, 'square', dur, volumeLevel);
-    }
-    function type1End(dur) {
+    function type1(dur) {
         makeTone(1000, 'square', dur, volumeLevel);
     }
 
     // Type 2: 뿌── (440Hz sawtooth)
-    function type2Start(dur) {
-        makeTone(440, 'sawtooth', dur, volumeLevel);
-    }
-    function type2End(dur) {
+    function type2(dur) {
         makeTone(440, 'sawtooth', dur, volumeLevel);
     }
 
@@ -66,8 +75,7 @@ var Sound = (function () {
         makeTone(1200, 'square', Math.min(dur, 0.25), volumeLevel);
     }
     function type3End(dur) {
-        var c = getCtx();
-        var now = c.currentTime;
+        var now = getCtx().currentTime;
         var count = Math.max(1, Math.round(dur / 0.35));
         for (var i = 0; i < count; i++) {
             makeTone(1200, 'square', 0.25, volumeLevel, now + i * 0.35);
@@ -75,10 +83,10 @@ var Sound = (function () {
     }
 
     // Type 4: 띵! (1047Hz + 2094Hz sine bell)
-    function type4Start(dur) {
+    function type4(dur) {
         var c = getCtx();
         var t = c.currentTime;
-        var vol = volumeLevel;
+        var vol = Math.max(0.001, volumeLevel);
         var osc1 = c.createOscillator();
         osc1.type = 'sine'; osc1.frequency.value = 1047;
         var osc2 = c.createOscillator();
@@ -95,103 +103,91 @@ var Sound = (function () {
         osc1.start(t); osc1.stop(t + dur + 0.1);
         osc2.start(t); osc2.stop(t + dur * 0.7);
     }
-    function type4End(dur) {
-        type4Start(dur);
-    }
 
     // Type 5: 삐── (1000Hz square long)
-    function type5Start(dur) {
-        makeTone(1000, 'square', dur, volumeLevel);
-    }
-    function type5End(dur) {
+    function type5(dur) {
         makeTone(1000, 'square', dur, volumeLevel);
     }
 
     // Type 6: 삐삐빅 (pattern)
     function type6Start(dur) {
-        var c = getCtx();
-        var t = c.currentTime;
-        var vol = volumeLevel;
-        makeTone(1200, 'square', 0.12, vol, t);
-        makeTone(1400, 'square', Math.max(0.3, dur - 0.2), vol, t + 0.2);
+        var t = getCtx().currentTime;
+        makeTone(1200, 'square', 0.12, volumeLevel, t);
+        makeTone(1400, 'square', Math.max(0.3, dur - 0.2), volumeLevel, t + 0.2);
     }
     function type6End(dur) {
-        var c = getCtx();
-        var t = c.currentTime;
-        var vol = volumeLevel;
+        var t = getCtx().currentTime;
         var reps = Math.max(1, Math.round(dur / 0.8));
         for (var r = 0; r < reps; r++) {
             var base = t + r * 0.8;
-            makeTone(1200, 'square', 0.1, vol, base);
-            makeTone(1200, 'square', 0.1, vol, base + 0.15);
-            makeTone(1400, 'square', 0.35, vol, base + 0.3);
+            makeTone(1200, 'square', 0.1, volumeLevel, base);
+            makeTone(1200, 'square', 0.1, volumeLevel, base + 0.15);
+            makeTone(1400, 'square', 0.35, volumeLevel, base + 0.3);
         }
     }
 
     // Type 7: 삐빅삐빅 (alternating)
-    function type7Start(dur) {
-        var c = getCtx();
-        var t = c.currentTime;
-        var vol = volumeLevel;
+    function type7(dur) {
+        var t = getCtx().currentTime;
         var count = Math.max(2, Math.round(dur / 0.2));
         for (var i = 0; i < count; i++) {
-            makeTone(i % 2 === 0 ? 1000 : 1300, 'square', 0.15, vol, t + i * 0.2);
+            makeTone(i % 2 === 0 ? 1000 : 1300, 'square', 0.15, volumeLevel, t + i * 0.2);
         }
     }
-    function type7End(dur) {
-        type7Start(dur);
-    }
 
-    var startFns = [null, type1Start, type2Start, type3Start, type4Start, type5Start, type6Start, type7Start];
-    var endFns = [null, type1End, type2End, type3End, type4End, type5End, type6End, type7End];
+    var startFns = [null, type1, type2, type3Start, type4, type5, type6Start, type7];
+    var endFns = [null, type1, type2, type3End, type4, type5, type6End, type7];
     var focusTimerId = null;
 
-    function withAudioFocus(fn, durationMs) {
+    function play(fns, type) {
+        var fn = fns[type] || fns[1];
+        if (volumeLevel <= 0) return;
         Bridge.requestAudioFocus();
-        fn();
+        safely(function () { fn(bellDuration); });
         clearTimeout(focusTimerId);
-        focusTimerId = setTimeout(function () {
-            Bridge.abandonAudioFocus();
-        }, durationMs + 500);
+        focusTimerId = setTimeout(Bridge.abandonAudioFocus, bellDuration * 1000 + 1500);
     }
 
-    function playBell(type) {
-        var fn = startFns[type || 1];
-        if (fn) withAudioFocus(function () { fn(bellDuration); }, bellDuration * 1000);
-    }
+    function playBell(type) { play(startFns, type); }
+    function playRoundStart(type) { play(startFns, type); }
+    function playRoundEnd(type) { play(endFns, type); }
 
-    function playRoundStart(type) {
-        var fn = startFns[type || 1];
-        if (fn) withAudioFocus(function () { fn(bellDuration); }, bellDuration * 1000);
-    }
-
-    function playRoundEnd(type) {
-        var fn = endFns[type || 1];
-        if (fn) withAudioFocus(function () { fn(bellDuration); }, bellDuration * 1000);
+    // Plays a bell with unsaved settings without changing the saved ones.
+    function preview(type, volumePercent, durationSec) {
+        var savedVolume = volumeLevel;
+        var savedDuration = bellDuration;
+        setVolume(volumePercent);
+        setBellDuration(durationSec);
+        playBell(type);
+        volumeLevel = savedVolume;
+        bellDuration = savedDuration;
     }
 
     function playCountTick() {
-        var c = getCtx();
-        var now = c.currentTime;
-        var vol = volumeLevel * 0.3;
-        var osc = c.createOscillator();
-        osc.type = 'square';
-        osc.frequency.value = 1000;
-        var g = c.createGain();
-        g.gain.setValueAtTime(vol, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-        osc.connect(g);
-        g.connect(c.destination);
-        osc.start(now);
-        osc.stop(now + 0.07);
+        if (volumeLevel <= 0) return;
+        safely(function () {
+            var c = getCtx();
+            var now = c.currentTime;
+            var osc = c.createOscillator();
+            osc.type = 'square';
+            osc.frequency.value = 1000;
+            var g = c.createGain();
+            g.gain.setValueAtTime(volumeLevel * 0.3, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+            osc.connect(g);
+            g.connect(c.destination);
+            osc.start(now);
+            osc.stop(now + 0.07);
+        });
     }
 
+    // A near-silent blip every few seconds keeps the audio output awake so bells aren't clipped.
     var keepAliveId = null;
 
     function startKeepAlive() {
         if (keepAliveId) return;
         keepAliveId = setInterval(function () {
-            try {
+            safely(function () {
                 var c = getCtx();
                 var osc = c.createOscillator();
                 var g = c.createGain();
@@ -200,7 +196,7 @@ var Sound = (function () {
                 g.connect(c.destination);
                 osc.start();
                 osc.stop(c.currentTime + 0.02);
-            } catch (e) {}
+            });
         }, 4000);
     }
 
@@ -218,6 +214,7 @@ var Sound = (function () {
         playBell: playBell,
         playRoundStart: playRoundStart,
         playRoundEnd: playRoundEnd,
+        preview: preview,
         playCountTick: playCountTick,
         startKeepAlive: startKeepAlive,
         stopKeepAlive: stopKeepAlive

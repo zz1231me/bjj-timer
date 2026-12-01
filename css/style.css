@@ -2,20 +2,17 @@
 
 :root {
     --bg: #000;
-    --bg2: #0a0a0a;
     --card: #111;
     --card-hover: #181818;
     --border: #1e1e1e;
     --yellow: #FFD600;
     --yellow-dim: #C8A800;
     --yellow-bg: rgba(255, 214, 0, 0.08);
-    --yellow-glow: rgba(255, 214, 0, 0.15);
     --blue: #42A5F5;
-    --blue-dim: #1565C0;
     --blue-bg: #040e1a;
     --red: #EF5350;
+    --red-bar: #e53935;
     --red-bg: #120404;
-    --orange: #FFA726;
     --white: #f5f5f5;
     --t1: #bbb;
     --t2: #777;
@@ -32,11 +29,20 @@ html, body {
     background: var(--bg);
     color: var(--white);
     -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
     user-select: none;
     -webkit-user-select: none;
 }
 
-#app { height: 100%; position: relative; }
+button { touch-action: manipulation; }
+button:focus-visible,
+[role="button"]:focus-visible {
+    outline: 2px solid var(--yellow);
+    outline-offset: 2px;
+}
+
+#app { position: fixed; inset: 0; }
 .screen { position: absolute; inset: 0; display: none; flex-direction: column; }
 .screen.active { display: flex; }
 .hidden { display: none !important; }
@@ -45,10 +51,9 @@ html, body {
    DASHBOARD
    ═══════════════════════════════════════ */
 #screen-dashboard {
-    padding: 0 20px;
+    padding: 0 20px 88px;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
-    padding-bottom: 88px;
 }
 
 .dash-header {
@@ -91,7 +96,6 @@ html, body {
     font-weight: 800;
     color: var(--t3);
     letter-spacing: 0.25em;
-    text-transform: uppercase;
     padding: 24px 0 12px;
 }
 
@@ -101,7 +105,6 @@ html, body {
 .preset-card {
     display: flex;
     align-items: center;
-    gap: 0;
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -128,8 +131,11 @@ html, body {
     gap: 14px;
 }
 .preset-name {
+    flex: 0 1 auto; min-width: 0;
     font-size: 1.2rem; font-weight: 800; color: var(--white);
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .preset-times {
@@ -154,12 +160,22 @@ html, body {
 }
 .preset-edit-btn:active { background: var(--t5); }
 
+.preset-empty {
+    padding: 40px 12px;
+    text-align: center;
+    font-size: 0.88rem; font-weight: 700; line-height: 1.7;
+    color: var(--t2);
+    border: 1px dashed var(--t4);
+    border-radius: var(--radius);
+}
+.preset-empty b { color: var(--yellow); }
+
 /* ── Dashboard Bottom ── */
 .dash-bottom {
     position: fixed; bottom: 0; left: 0; right: 0;
-    display: flex; gap: 10px; padding: 0 20px 24px;
+    display: flex; gap: 10px; padding: 36px 20px 24px;
     background: linear-gradient(transparent 0%, var(--bg) 40%);
-    padding-top: 36px; align-items: center;
+    align-items: center;
 }
 
 .btn-add {
@@ -189,28 +205,14 @@ html, body {
     transition: background 0.6s ease;
 }
 
-#timer-top {
-    display: none;
-}
-#timer-preset-name {
-    font-size: 0.78rem; font-weight: 800;
-    color: var(--t2); letter-spacing: 0.08em;
-}
-
-.btn-back {
-    background: none; border: none;
-    color: var(--t2); cursor: pointer;
-    padding: 12px; display: flex; align-items: center;
-    min-width: 48px; min-height: 48px;
-}
-
 #timer-body {
     flex: 1;
+    min-height: 0;
     display: flex; flex-direction: column;
     align-items: center; justify-content: center;
     padding: 0 16px;
-    gap: 0;
     overflow: hidden;
+    container-type: size;
 }
 
 #countdown {
@@ -224,7 +226,6 @@ html, body {
     color: #fff;
     text-align: center;
     width: 100%;
-    gap: 0;
 }
 
 #cd-min-line,
@@ -233,55 +234,51 @@ html, body {
     transition: font-size 0.3s;
 }
 
-#cd-min-line {
-    font-size: min(56vw, 320px);
-    display: none;
-}
-#cd-min-line .unit {
-    font-size: 0.5em;
-    vertical-align: baseline;
+#cd-min-line { display: none; }
+#cd-min-line .unit { font-size: 0.5em; }
+
+/*
+ * Sizes follow the digit count, not the timer state, so pausing never changes the size.
+ * Each rule is given twice: the vw/px fallback, then a version capped by the free height
+ * (cqh) so the digits can't be clipped on tablets, desktops or landscape screens.
+ */
+#cd-sec-line {
+    font-size: min(80vw, 480px);
+    font-size: min(80vw, 92cqh);
 }
 
-#cd-sec-line {
-    font-size: min(72vw, 420px);
+#countdown.single-digit #cd-sec-line {
+    font-size: min(105vw, 620px);
+    font-size: min(105vw, 92cqh);
 }
 
 #countdown.two-line #cd-min-line {
     display: block;
     font-size: min(72vw, 420px);
+    font-size: min(72vw, 52cqh);
     margin-bottom: min(1vw, 6px);
 }
 
 #countdown.two-line #cd-sec-line {
     font-size: min(52vw, 300px);
+    font-size: min(52vw, 37cqh);
 }
 
 /* ── Timer Bars (top + bottom) ── */
-#timer-bar-top {
+.bar {
     width: 100%; height: 32px;
     background: var(--t4);
     overflow: hidden;
 }
-#timer-bar-top-fill {
+
+.bar-fill {
     height: 100%; width: 100%;
     background: var(--yellow);
-    transition: width 0.3s linear, background 0.5s;
+    transform-origin: left center;
+    transition: transform 0.15s linear, background-color 0.5s;
 }
 
 #timer-bar-wrap { padding: 0 0 8px; }
-
-#timer-bar {
-    width: 100%; height: 32px;
-    background: var(--t4);
-    overflow: hidden;
-    position: relative;
-}
-
-#timer-bar-fill {
-    height: 100%; width: 100%;
-    background: var(--yellow);
-    transition: width 0.3s linear, background 0.5s;
-}
 
 #timer-bar-labels {
     display: flex; justify-content: space-between;
@@ -303,95 +300,72 @@ html, body {
     border: 1px solid var(--t4);
     border-radius: var(--radius);
     cursor: pointer; letter-spacing: 0.08em;
+    transition: color 0.2s, border-color 0.2s, background 0.2s;
 }
 .btn-ctrl:active { background: var(--t4); }
+.btn-ctrl.armed {
+    color: var(--red);
+    border-color: var(--red);
+    background: rgba(239, 83, 80, 0.1);
+    letter-spacing: 0;
+}
 
 .btn-ctrl-primary {
     flex: 2; height: 56px;
     font-family: inherit; font-size: 1.1rem; font-weight: 800;
     background: var(--yellow); color: var(--bg);
-    border: none; border-radius: var(--radius);
+    border: 1px solid var(--yellow); border-radius: var(--radius);
     cursor: pointer; letter-spacing: 0.08em;
-    transition: background 0.4s;
+    transition: background 0.4s, color 0.4s, border-color 0.4s;
 }
 .btn-ctrl-primary:active { opacity: 0.85; }
 
-/* ── Timer States ── */
-/* running: slow red pulse */
-.state-running #screen-timer {
-    animation: pulse-active 3s ease-in-out infinite;
-}
-.state-running #timer-bar-fill,
-.state-running #timer-bar-top-fill { background: #e53935; }
-.state-running .btn-ctrl-primary {
-    background: var(--t5); color: var(--t1);
-    border: 1px solid var(--t4);
+/* ── Timer States (data-state / data-phase on #screen-timer) ── */
+#screen-timer[data-state="running"] { animation: pulse-active 3s ease-in-out infinite; }
+#screen-timer[data-state="warning"] { animation: pulse-warn 1s ease-in-out infinite; }
+#screen-timer[data-state="resting"],
+#screen-timer[data-state="paused"][data-phase="rest"] { background: var(--blue-bg); }
+
+#screen-timer[data-state="running"] .bar-fill,
+#screen-timer[data-state="warning"] .bar-fill,
+#screen-timer[data-state="paused"][data-phase="round"] .bar-fill { background: var(--red-bar); }
+#screen-timer[data-state="resting"] .bar-fill,
+#screen-timer[data-state="paused"][data-phase="rest"] .bar-fill { background: var(--blue); }
+
+/* While the clock runs the stop button stays dark so it doesn't distract during sparring. */
+#screen-timer[data-state="running"] .btn-ctrl-primary,
+#screen-timer[data-state="warning"] .btn-ctrl-primary,
+#screen-timer[data-state="resting"] .btn-ctrl-primary {
+    background: var(--t5); color: var(--t1); border-color: var(--t4);
 }
 
-/* running bigsec (<=60s): slow red pulse, bigger */
-.state-bigsec #screen-timer {
-    animation: pulse-active 3s ease-in-out infinite;
-}
-.state-bigsec #cd-sec-line { font-size: min(78vw, 460px); }
-.state-bigsec #countdown.single-digit #cd-sec-line { font-size: min(105vw, 620px); }
-.state-bigsec #timer-bar-fill,
-.state-bigsec #timer-bar-top-fill { background: #e53935; }
-.state-bigsec .btn-ctrl-primary {
-    background: var(--t5); color: var(--t1);
-    border: 1px solid var(--t4);
-}
+#screen-timer[data-state="paused"] #countdown { animation: blink 1.2s ease-in-out infinite; }
 
 @keyframes pulse-active {
-    0%, 100% { background: #120404; }
+    0%, 100% { background: var(--red-bg); }
     50% { background: var(--bg); }
 }
-
-/* resting: blue stroke on dark blue bg */
-.state-resting #screen-timer { background: var(--blue-bg); }
-.state-resting #timer-bar-fill,
-.state-resting #timer-bar-top-fill { background: var(--blue); }
-.state-resting .btn-ctrl-primary {
-    background: var(--t5); color: var(--t1);
-    border: 1px solid var(--t4);
-}
-.state-resting #timer-bar,
-.state-resting #timer-bar-top { background: var(--t4); }
-
-/* resting bigsec (<=60s): blue stroke, bigger */
-.state-resting-bigsec #screen-timer { background: var(--blue-bg); }
-.state-resting-bigsec #cd-sec-line { font-size: min(78vw, 460px); }
-.state-resting-bigsec #countdown.single-digit #cd-sec-line { font-size: min(105vw, 620px); }
-.state-resting-bigsec #timer-bar-fill,
-.state-resting-bigsec #timer-bar-top-fill { background: var(--blue); }
-.state-resting-bigsec .btn-ctrl-primary {
-    background: var(--t5); color: var(--t1);
-    border: 1px solid var(--t4);
-}
-.state-resting-bigsec #timer-bar,
-.state-resting-bigsec #timer-bar-top { background: var(--t4); }
-
-/* warning (sparring <=warningSec): white + orange stroke + red pulse bg */
-.state-warning #screen-timer {
-    animation: pulse-warn 1s ease-in-out infinite;
-}
-.state-warning #cd-sec-line { font-size: min(80vw, 480px); }
-.state-warning #countdown.single-digit #cd-sec-line { font-size: min(105vw, 620px); }
-.state-warning #timer-bar-fill,
-.state-warning #timer-bar-top-fill { background: #e53935; }
-.state-warning .btn-ctrl-primary {
-    background: var(--t5); color: var(--t1);
-    border: 1px solid var(--t4);
-}
-
 @keyframes pulse-warn {
     0%, 100% { background: var(--red-bg); }
     50% { background: #1a0808; }
 }
-
-.state-paused #countdown {
-    animation: blink 1.2s ease-in-out infinite;
-}
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.12; } }
+
+/* ── Toast ── */
+#toast {
+    position: fixed; left: 50%; bottom: 120px; z-index: 10;
+    transform: translate(-50%, 8px);
+    max-width: calc(100% - 40px);
+    padding: 12px 20px;
+    background: rgba(34, 34, 34, 0.96);
+    border: 1px solid var(--t3);
+    border-radius: 100px;
+    font-size: 0.85rem; font-weight: 700; color: var(--white);
+    white-space: nowrap;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* ═══════════════════════════════════════
    SHEETS (Preset Edit, Settings)
@@ -403,18 +377,27 @@ html, body {
 
 .sheet-header {
     display: flex; align-items: center; gap: 8px;
-    padding: 14px 16px;
+    padding: 4px 8px;
     border-bottom: 1px solid var(--t4);
-    min-height: 52px;
+    min-height: 56px;
 }
 .sheet-header h2 {
     flex: 1; font-size: 1rem; font-weight: 800; text-align: center;
 }
+
+.btn-back {
+    background: none; border: none;
+    color: var(--t2); cursor: pointer;
+    padding: 12px; display: flex; align-items: center; justify-content: center;
+    min-width: 48px; min-height: 48px;
+}
+
 .btn-save {
+    min-width: 48px; min-height: 48px;
     background: none; border: none;
     color: var(--yellow); font-family: inherit;
     font-size: 0.88rem; font-weight: 800;
-    cursor: pointer; padding: 4px 8px;
+    cursor: pointer; padding: 0 12px;
 }
 
 .sheet-body {
@@ -426,7 +409,7 @@ html, body {
 .form-section {
     font-size: 0.65rem; font-weight: 800;
     color: var(--t3); letter-spacing: 0.25em;
-    text-transform: uppercase; padding: 24px 0 10px;
+    padding: 24px 0 10px;
 }
 
 .form-divider { height: 1px; background: var(--t4); margin: 8px 0; }
@@ -447,61 +430,32 @@ html, body {
     font-family: inherit; font-size: 1rem; font-weight: 700;
     background: var(--t5); border: 1.5px solid var(--t4);
     border-radius: 10px; color: var(--white);
+    user-select: text; -webkit-user-select: text;
 }
 .form-input:focus { outline: none; border-color: var(--yellow); }
 
-.time-picker { display: flex; gap: 12px; }
-.time-unit { display: flex; align-items: center; gap: 6px; }
 .time-stepper { display: flex; align-items: center; justify-content: center; gap: 16px; }
-.ts-btn { width: 88px; height: 56px; font-size: 1.1rem; font-weight: 800; }
 .ts-display {
     min-width: 100px; text-align: center;
     font-size: 2rem; font-weight: 800; color: var(--white);
-    letter-spacing: 2px;
+    letter-spacing: 2px; font-variant-numeric: tabular-nums;
 }
-.time-num {
-    width: 64px; height: 48px; text-align: center;
-    font-family: inherit; font-size: 1.3rem; font-weight: 800;
-    background: var(--t5); border: 1.5px solid var(--t4);
-    border-radius: 10px; color: var(--white);
-    -moz-appearance: textfield;
-}
-.time-num::-webkit-inner-spin-button,
-.time-num::-webkit-outer-spin-button { -webkit-appearance: none; }
-.time-num:focus { outline: none; border-color: var(--yellow); }
-.time-suffix { font-size: 0.85rem; font-weight: 700; color: var(--t2); }
 
-.stepper { display: flex; align-items: center; gap: 8px; }
 .stepper-btn {
-    width: 48px; height: 48px;
-    font-size: 1.3rem; font-weight: 800;
+    width: 88px; height: 56px;
+    font-family: inherit; font-size: 1.1rem; font-weight: 800;
     background: var(--t5); border: 1.5px solid var(--t4);
     border-radius: 10px; color: var(--white);
     cursor: pointer;
     display: flex; align-items: center; justify-content: center;
 }
 .stepper-btn:active { background: var(--t4); }
-.stepper-val {
-    width: 64px; height: 48px; text-align: center;
-    font-family: inherit; font-size: 1.3rem; font-weight: 800;
-    background: var(--t5); border: 1.5px solid var(--t4);
-    border-radius: 10px; color: var(--white);
-    -moz-appearance: textfield;
-}
-.stepper-val::-webkit-inner-spin-button,
-.stepper-val::-webkit-outer-spin-button { -webkit-appearance: none; }
-.stepper-val:focus { outline: none; border-color: var(--yellow); }
-.stepper-suffix { font-size: 0.85rem; font-weight: 700; color: var(--t2); }
 
 /* ── Settings Rows ── */
 .form-row {
     display: flex; align-items: center; justify-content: space-between;
     padding: 16px 0; border-bottom: 1px solid var(--t4);
     gap: 12px; font-size: 0.88rem; font-weight: 700;
-}
-
-.form-hint {
-    padding: 4px 0 12px; font-size: 0.75rem; color: var(--t2); line-height: 1.4;
 }
 
 .form-time {
@@ -515,10 +469,12 @@ html, body {
 .bell-selector {
     display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 6px 0 10px;
 }
-.bell-opt {
-    flex: 1; cursor: pointer;
+.bell-selector.cols-3 { grid-template-columns: repeat(3, 1fr); }
+.bell-opt { position: relative; cursor: pointer; }
+.bell-opt input {
+    position: absolute; opacity: 0;
+    width: 1px; height: 1px; pointer-events: none;
 }
-.bell-opt input { display: none; }
 .bell-opt span {
     display: flex; align-items: center; justify-content: center;
     height: 44px; border-radius: 10px;
@@ -531,6 +487,7 @@ html, body {
     border-color: var(--yellow);
     color: var(--yellow);
 }
+.bell-opt input:focus-visible + span { outline: 2px solid var(--yellow); outline-offset: 2px; }
 
 /* ── Toggle ── */
 .toggle {
@@ -551,8 +508,10 @@ html, body {
 }
 .toggle input:checked + .toggle-track { background: var(--yellow); }
 .toggle input:checked + .toggle-track::before { transform: translateX(20px); }
+.toggle input:focus-visible + .toggle-track { outline: 2px solid var(--yellow); outline-offset: 2px; }
 
 /* ── Range Slider ── */
+.range-wrap { display: flex; align-items: center; gap: 12px; }
 .range-slider {
     width: 140px; height: 4px;
     -webkit-appearance: none; appearance: none;
@@ -562,6 +521,15 @@ html, body {
     -webkit-appearance: none;
     width: 22px; height: 22px; border-radius: 50%;
     background: var(--yellow); cursor: pointer;
+}
+.range-slider::-moz-range-thumb {
+    width: 22px; height: 22px; border: none; border-radius: 50%;
+    background: var(--yellow); cursor: pointer;
+}
+.range-val {
+    min-width: 44px; text-align: right;
+    font-size: 0.85rem; font-weight: 800; color: var(--yellow);
+    font-variant-numeric: tabular-nums;
 }
 
 .btn-small {
@@ -575,17 +543,31 @@ html, body {
 .btn-danger {
     width: 100%; height: 48px; margin-top: 24px;
     font-family: inherit; font-size: 0.88rem; font-weight: 800;
-    background: rgba(239,83,80,0.08); color: var(--red);
-    border: 1px solid rgba(239,83,80,0.2);
+    background: rgba(239, 83, 80, 0.08); color: var(--red);
+    border: 1px solid rgba(239, 83, 80, 0.2);
     border-radius: var(--radius); cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+}
+.btn-danger.armed {
+    background: rgba(239, 83, 80, 0.2);
+    border-color: var(--red);
+}
+
+.app-version {
+    padding: 28px 0 4px;
+    text-align: center;
+    font-size: 0.7rem; font-weight: 700;
+    color: var(--t3); letter-spacing: 0.06em;
 }
 
 /* ═══ Safe Area ═══ */
 @supports (padding-top: env(safe-area-inset-top)) {
+    #screen-dashboard { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
     .dash-header { padding-top: calc(44px + env(safe-area-inset-top)); }
     .dash-bottom { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
-    #timer-top { padding-top: calc(12px + env(safe-area-inset-top)); }
+    #screen-timer { padding-top: env(safe-area-inset-top); }
     #timer-controls { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
-    .sheet-header { padding-top: calc(14px + env(safe-area-inset-top)); }
+    #toast { bottom: calc(120px + env(safe-area-inset-bottom)); }
+    .sheet-header { padding-top: calc(4px + env(safe-area-inset-top)); }
     .sheet-body { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
 }

@@ -2,16 +2,19 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="description" content="주짓수 도장용 스파링 라운드 타이머">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="theme-color" content="#0a0a0a">
+    <meta name="theme-color" content="#000000">
     <title>BJJ Timer</title>
     <link rel="manifest" href="manifest.json">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=14">
+    <link href="https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&display=swap" rel="stylesheet" crossorigin="anonymous">
+    <link rel="stylesheet" href="css/style.css?v=15">
 </head>
 <body>
     <div id="app">
@@ -27,110 +30,107 @@
             </div>
             <div class="dash-label">프리셋</div>
             <div id="preset-list"></div>
+            <div id="preset-empty" class="preset-empty hidden">
+                저장된 프리셋이 없습니다<br>아래 <b>+ 새 프리셋</b>으로 추가하세요
+            </div>
             <div class="dash-bottom">
-                <button id="btn-add-preset" class="btn-add">+ 새 프리셋</button>
-                <button id="btn-app-settings" class="btn-settings-icon">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+                <button id="btn-add-preset" class="btn-add" type="button">+ 새 프리셋</button>
+                <button id="btn-app-settings" class="btn-settings-icon" type="button" aria-label="설정">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
                 </button>
             </div>
         </div>
 
         <!-- 타이머 -->
-        <div id="screen-timer" class="screen">
-            <div id="timer-top">
-                <button id="btn-back" class="btn-back">
-                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 18l-6-6 6-6"/></svg>
-                </button>
-                <span id="timer-preset-name"></span>
-            </div>
-            <div id="timer-bar-top"><div id="timer-bar-top-fill"></div></div>
+        <div id="screen-timer" class="screen" data-state="idle" data-phase="round">
+            <div id="timer-bar-top" class="bar"><div id="timer-bar-top-fill" class="bar-fill"></div></div>
             <div id="timer-body">
-                <div id="countdown" class="two-line">
-                    <div id="cd-min-line">5<span class="unit">m</span></div>
+                <div id="countdown" class="two-line" role="timer">
+                    <div id="cd-min-line"><span id="cd-min-num">5</span><span class="unit">m</span></div>
                     <div id="cd-sec-line">00</div>
                 </div>
             </div>
             <div id="timer-bar-wrap">
-                <div id="timer-bar"><div id="timer-bar-fill"></div></div>
+                <div id="timer-bar" class="bar"><div id="timer-bar-fill" class="bar-fill"></div></div>
                 <div id="timer-bar-labels">
                     <span id="timer-bar-elapsed">0:00</span>
                     <span id="timer-bar-total">5:00</span>
                 </div>
             </div>
             <div id="timer-controls">
-                <button id="btn-reset" class="btn-ctrl">리셋</button>
-                <button id="btn-start" class="btn-ctrl-primary">시작</button>
+                <button id="btn-reset" class="btn-ctrl" type="button">홈</button>
+                <button id="btn-start" class="btn-ctrl-primary" type="button">시작</button>
             </div>
         </div>
 
         <!-- 프리셋 편집 -->
         <div id="screen-preset-edit" class="screen">
             <div class="sheet-header">
-                <button class="btn-back" data-close="1">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 18l-6-6 6-6"/></svg>
+                <button class="btn-back" type="button" data-close="1" aria-label="뒤로">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
                 </button>
                 <h2 id="preset-edit-title">프리셋 추가</h2>
-                <button id="btn-save-preset" class="btn-save">저장</button>
+                <button id="btn-save-preset" class="btn-save" type="button">저장</button>
             </div>
             <div class="sheet-body">
                 <div class="form-group">
-                    <label class="form-label">이름</label>
-                    <input type="text" id="pe-name" class="form-input" placeholder="예: 기본 스파링">
+                    <label class="form-label" for="pe-name">이름</label>
+                    <input type="text" id="pe-name" class="form-input" placeholder="예: 기본 스파링" maxlength="20" autocomplete="off" enterkeyhint="done">
                 </div>
                 <div class="form-group">
-                    <label class="form-label">스파링 시간</label>
+                    <span class="form-label">스파링 시간</span>
                     <div class="time-stepper">
-                        <button class="stepper-btn ts-btn" data-ts="round" data-delta="-30">&minus;30</button>
+                        <button class="stepper-btn ts-btn" type="button" data-ts="round" data-delta="-30" aria-label="스파링 30초 줄이기">&minus;30</button>
                         <span id="pe-round-display" class="ts-display">5:00</span>
-                        <button class="stepper-btn ts-btn" data-ts="round" data-delta="30">+30</button>
+                        <button class="stepper-btn ts-btn" type="button" data-ts="round" data-delta="30" aria-label="스파링 30초 늘리기">+30</button>
                     </div>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">휴식 시간</label>
+                    <span class="form-label">휴식 시간</span>
                     <div class="time-stepper">
-                        <button class="stepper-btn ts-btn" data-ts="rest" data-delta="-30">&minus;30</button>
+                        <button class="stepper-btn ts-btn" type="button" data-ts="rest" data-delta="-30" aria-label="휴식 30초 줄이기">&minus;30</button>
                         <span id="pe-rest-display" class="ts-display">1:00</span>
-                        <button class="stepper-btn ts-btn" data-ts="rest" data-delta="30">+30</button>
+                        <button class="stepper-btn ts-btn" type="button" data-ts="rest" data-delta="30" aria-label="휴식 30초 늘리기">+30</button>
                     </div>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">종료 카운트다운</label>
+                    <span class="form-label">종료 카운트다운</span>
                     <div class="time-stepper">
-                        <button class="stepper-btn ts-btn" data-ts="warning" data-delta="-10">&minus;10</button>
+                        <button class="stepper-btn ts-btn" type="button" data-ts="warning" data-delta="-10" aria-label="카운트다운 10초 줄이기">&minus;10</button>
                         <span id="pe-warning-display" class="ts-display">10초</span>
-                        <button class="stepper-btn ts-btn" data-ts="warning" data-delta="10">+10</button>
+                        <button class="stepper-btn ts-btn" type="button" data-ts="warning" data-delta="10" aria-label="카운트다운 10초 늘리기">+10</button>
                     </div>
                 </div>
-                <button id="btn-delete-preset" class="btn-danger hidden">이 프리셋 삭제</button>
+                <button id="btn-delete-preset" class="btn-danger hidden" type="button">이 프리셋 삭제</button>
             </div>
         </div>
 
         <!-- 앱 설정 -->
         <div id="screen-settings" class="screen">
             <div class="sheet-header">
-                <button class="btn-back" data-close="1">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 18l-6-6 6-6"/></svg>
+                <button class="btn-back" type="button" data-close="1" aria-label="뒤로">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
                 </button>
                 <h2>설정</h2>
-                <button id="btn-save-app-settings" class="btn-save">저장</button>
+                <button id="btn-save-app-settings" class="btn-save" type="button">저장</button>
             </div>
             <div class="sheet-body">
                 <div class="form-section">운영 스케줄</div>
                 <div class="form-row">
                     <span>스케줄 사용</span>
-                    <label class="toggle"><input type="checkbox" id="as-enabled"><span class="toggle-track"></span></label>
+                    <label class="toggle"><input type="checkbox" id="as-enabled" aria-label="스케줄 사용"><span class="toggle-track"></span></label>
                 </div>
                 <div class="form-row">
-                    <span>시작</span>
+                    <label for="as-start">시작</label>
                     <input type="time" id="as-start" value="18:00" class="form-time">
                 </div>
                 <div class="form-row">
-                    <span>종료</span>
+                    <label for="as-end">종료</label>
                     <input type="time" id="as-end" value="22:00" class="form-time">
                 </div>
                 <div class="form-divider"></div>
                 <div class="form-section">벨소리</div>
-                <div id="bell-selector" class="bell-selector">
+                <div id="bell-selector" class="bell-selector" role="radiogroup" aria-label="벨소리">
                     <label class="bell-opt"><input type="radio" name="bell-type" value="1" checked><span>삐</span></label>
                     <label class="bell-opt"><input type="radio" name="bell-type" value="2"><span>부저</span></label>
                     <label class="bell-opt"><input type="radio" name="bell-type" value="3"><span>삑삑</span></label>
@@ -140,38 +140,44 @@
                     <label class="bell-opt"><input type="radio" name="bell-type" value="7"><span>삐빅삐빅</span></label>
                 </div>
                 <div class="form-section">벨 길이</div>
-                <div id="bell-duration-selector" class="bell-selector">
+                <div id="bell-duration-selector" class="bell-selector cols-3" role="radiogroup" aria-label="벨 길이">
                     <label class="bell-opt"><input type="radio" name="bell-dur" value="1" checked><span>1초</span></label>
                     <label class="bell-opt"><input type="radio" name="bell-dur" value="2"><span>2초</span></label>
                     <label class="bell-opt"><input type="radio" name="bell-dur" value="3"><span>3초</span></label>
                 </div>
                 <div class="form-row">
                     <span>벨소리 테스트</span>
-                    <button id="btn-test-sound" class="btn-small">재생</button>
+                    <button id="btn-test-sound" class="btn-small" type="button">재생</button>
                 </div>
                 <div class="form-divider"></div>
                 <div class="form-section">소리 · 진동</div>
                 <div class="form-row">
                     <span>효과음</span>
-                    <label class="toggle"><input type="checkbox" id="as-sound" checked><span class="toggle-track"></span></label>
+                    <label class="toggle"><input type="checkbox" id="as-sound" checked aria-label="효과음"><span class="toggle-track"></span></label>
                 </div>
                 <div class="form-row">
-                    <span>벨 음량</span>
-                    <input type="range" id="as-volume" min="0" max="150" value="100" class="range-slider">
+                    <label for="as-volume">벨 음량</label>
+                    <div class="range-wrap">
+                        <input type="range" id="as-volume" min="0" max="150" step="5" value="100" class="range-slider">
+                        <span id="as-volume-val" class="range-val">100%</span>
+                    </div>
                 </div>
                 <div class="form-row">
                     <span>진동</span>
-                    <label class="toggle"><input type="checkbox" id="as-vibrate" checked><span class="toggle-track"></span></label>
+                    <label class="toggle"><input type="checkbox" id="as-vibrate" checked aria-label="진동"><span class="toggle-track"></span></label>
                 </div>
+                <div id="app-version" class="app-version"></div>
             </div>
         </div>
+
+        <div id="toast" role="status" aria-live="polite"></div>
     </div>
 
-    <script src="js/settings.js"></script>
-    <script src="js/sound.js"></script>
-    <script src="js/bridge.js"></script>
-    <script src="js/timer.js"></script>
-    <script src="js/app.js"></script>
+    <script src="js/settings.js?v=15"></script>
+    <script src="js/sound.js?v=15"></script>
+    <script src="js/bridge.js?v=15"></script>
+    <script src="js/timer.js?v=15"></script>
+    <script src="js/app.js?v=15"></script>
     <script>
     if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('sw.js').catch(function () {});

@@ -1,56 +1,69 @@
 # BJJ Timer
 
-주짓수 도장용 스파링/대기 라운드 타이머. GitHub Pages 웹앱 + Android WebView 앱.
+주짓수 도장용 스파링/휴식 라운드 타이머. GitHub Pages 웹앱 + Android WebView 앱.
 
 **Live**: https://zz1231me.github.io/bjj-timer/
+**APK**: [`bjj-timer.apk`](bjj-timer.apk) (Android 7.0 이상)
 
 ## 기능
 
-- 프리셋 기반 타이머 (스파링 시간, 대기 시간, 경고 카운트다운 설정)
-- 무한 루프: 스파링 → 대기 → 스파링 반복
-- 상태별 색상: 스파링(노랑), 대기(파랑), 경고(주황 펄스)
-- 두 줄 카운트다운 (X분 / SS), 60초 이하에서 큰 단일 숫자로 전환
-- 10초 미만 째깍 소리 + 진동
-- 부저 4종류: 삐(고음), 부저(저음), 삑삑(더블), 벨(띵)
-- 시작음(1초) / 종료음(2초) 구분
-- 운영 스케줄 (시작~종료 시간 설정)
-- localStorage로 기기별 설정 저장
+- 프리셋 기반 타이머 (스파링 시간, 휴식 시간, 종료 카운트다운)
+- 무한 루프: 스파링 → 휴식 → 스파링 반복 (휴식 0초면 바로 다음 라운드)
+- 라운드가 끝나면 0을 1초 보여준 뒤 다음 구간 시작
+- 상태별 화면: 스파링(빨간 펄스), 종료 카운트다운(빠른 빨간 펄스), 휴식(파랑), 일시정지(숫자 깜빡임)
+- 1분 이상은 두 줄(`5m` / `00`), 1분 미만은 한 줄, 9초 이하는 더 크게 표시
+- 마지막 10초 째깍 소리 + 진동
+- 벨소리 7종, 벨 길이 1~3초, 음량 0~150%
+- 운영 스케줄: 시간대 동안 화면 켜짐 유지, 종료 시 화면 끄기 (터치하면 다시 켜짐)
+- 실수 방지: 진행 중 리셋과 프리셋 삭제는 두 번 눌러야 동작, 진행 중에는 뒤로가기로 나가지지 않음
+- 오프라인 동작 (서비스 워커 캐시, 폰트 포함)
+- 설정은 기기별 localStorage에 저장 (손상된 값은 자동 복구)
 
 ## 프로젝트 구조
 
 ```
 timer/
-├── index.html              # 메인 HTML (대시보드, 타이머, 프리셋 편집, 설정)
-├── manifest.json            # PWA manifest
-├── css/
-│   └── style.css            # 전체 스타일 (상태별 색상, 반응형 폰트)
+├── index.html          # 화면 4개: 대시보드, 타이머, 프리셋 편집, 설정
+├── manifest.json       # PWA manifest
+├── icon.svg            # 앱 아이콘 / 파비콘
+├── sw.js               # 서비스 워커 (앱 파일 network-first, 폰트 stale-while-revalidate)
+├── css/style.css       # 전체 스타일 (상태별 색상, 반응형 숫자 크기)
 ├── js/
-│   ├── app.js               # 메인 앱 (화면 전환, UI 업데이트, 이벤트)
-│   ├── timer.js             # 타이머 엔진 (IDLE/RUNNING/PAUSED/RESTING 상태 머신)
-│   ├── settings.js          # 프리셋 및 앱 설정 관리 (localStorage)
-│   ├── sound.js             # Web Audio API 부저 합성 (4종류 × 시작/종료)
-│   └── bridge.js            # Android WebView 브릿지 + 웹 폴백
-└── android/
-    ├── app/
-    │   └── src/main/
-    │       ├── java/com/bjjtimer/app/
-    │       │   ├── MainActivity.kt        # WebView + 풀스크린 + 화면 꺼짐 방지
-    │       │   └── WebAppInterface.kt     # JS ↔ Kotlin 브릿지
-    │       ├── res/
-    │       └── AndroidManifest.xml
-    ├── build.gradle.kts
-    └── settings.gradle.kts
+│   ├── app.js          # 화면 전환(history 기반), UI 갱신, 이벤트
+│   ├── timer.js        # 타이머 엔진 (IDLE/RUNNING/PAUSED/RESTING 상태 머신)
+│   ├── settings.js     # 프리셋/앱 설정 저장 및 검증
+│   ├── sound.js        # Web Audio API 벨 합성 (7종)
+│   └── bridge.js       # Android 브릿지 + 웹 폴백 (Wake Lock, 진동)
+├── bjj-timer.apk       # 빌드된 Android 앱
+└── android/            # Android WebView 래퍼 (Kotlin)
+    └── app/src/main/
+        ├── java/com/bjjtimer/app/
+        │   ├── MainActivity.kt      # WebView, 풀스크린, 뒤로가기, 오프라인 화면
+        │   └── WebAppInterface.kt   # JS ↔ Kotlin 브릿지 (화면 켜짐, 진동, 오디오 포커스)
+        └── AndroidManifest.xml
+```
+
+## 설계 메모
+
+- **타이머 정확도**: 모든 전환을 예정된 종료 시각 기준으로 계산하므로 탭이 백그라운드에 있거나 화면이 꺼져도 시간이 밀리지 않습니다. 3초 이상 지난 전환의 벨은 생략합니다.
+- **숫자 크기**: 상태가 아니라 자릿수로 정해서 일시정지해도 크기가 변하지 않습니다. 화면 높이에 맞춘 상한(`cqh`)이 있어 태블릿·데스크톱·가로 화면에서도 잘리지 않습니다.
+- **업데이트**: 서비스 워커가 network-first라서 온라인이면 항상 최신 버전을 받습니다. Android 앱은 하루 한 번, 타이머가 멈춰 있을 때만 새로고침합니다.
+
+## 개발
+
+```bash
+npx serve -l 8080 -s          # 로컬 서버
+```
+
+Android APK 빌드 (JDK 17, Android SDK 필요):
+
+```bash
+cd android && ./gradlew assembleDebug
+cp app/build/outputs/apk/debug/app-debug.apk ../bjj-timer.apk
 ```
 
 ## 기술 스택
 
-- **웹**: HTML/CSS/JS (프레임워크 없음), Web Audio API, Nanum Gothic 폰트
-- **Android**: Kotlin, WebView, `https://zz1231me.github.io/bjj-timer/` 로드
+- **웹**: HTML/CSS/JS (프레임워크 없음), Web Audio API, Nanum Gothic
+- **Android**: Kotlin, WebView, minSdk 24 / targetSdk 34
 - **배포**: GitHub Pages (main 브랜치 루트)
-
-## 디자인
-
-- 순수 검정 배경 (`#000`), 노랑/파랑 액센트
-- 반응형 폰트: `min(vw, px)` 사용, 화면 비율에 맞게 자동 조정
-- 상/하 프로그래스바 (24px)
-- 상태 라벨 없이 색상으로만 구분

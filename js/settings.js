@@ -1,6 +1,9 @@
 var Settings = (function () {
     var PRESETS_KEY = 'bjj-presets';
     var APP_KEY = 'bjj-app-settings';
+    var NAME_MAX = 20;
+    var TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+    var idSeq = 0;
 
     var defaultPresets = [
         { id: 'p1', name: '기본 스파링', roundMin: 5, roundSec: 0, restMin: 1, restSec: 0, warningSec: 10 },
@@ -19,15 +22,65 @@ var Settings = (function () {
         bellDuration: 1
     };
 
+    function toInt(v, def, lo, hi) {
+        var n = parseInt(v, 10);
+        if (isNaN(n)) n = def;
+        return Math.max(lo, Math.min(hi, n));
+    }
+
+    function toBool(v, def) {
+        return typeof v === 'boolean' ? v : def;
+    }
+
+    function generateId() {
+        idSeq += 1;
+        return 'p' + Date.now().toString(36) + idSeq.toString(36);
+    }
+
+    function normalizePreset(p) {
+        if (!p || typeof p !== 'object') return null;
+        var name = typeof p.name === 'string' ? p.name.trim() : '';
+        var preset = {
+            id: typeof p.id === 'string' && p.id ? p.id : generateId(),
+            name: (name || '프리셋').slice(0, NAME_MAX),
+            roundMin: toInt(p.roundMin, 5, 0, 99),
+            roundSec: toInt(p.roundSec, 0, 0, 59),
+            restMin: toInt(p.restMin, 1, 0, 99),
+            restSec: toInt(p.restSec, 0, 0, 59),
+            warningSec: toInt(p.warningSec, 10, 0, 60)
+        };
+        if (preset.roundMin === 0 && preset.roundSec === 0) preset.roundSec = 30;
+        return preset;
+    }
+
+    function normalizeAppSettings(s) {
+        var d = defaultAppSettings;
+        s = s && typeof s === 'object' ? s : {};
+        return {
+            scheduleEnabled: toBool(s.scheduleEnabled, d.scheduleEnabled),
+            scheduleStart: TIME_RE.test(s.scheduleStart) ? s.scheduleStart : d.scheduleStart,
+            scheduleEnd: TIME_RE.test(s.scheduleEnd) ? s.scheduleEnd : d.scheduleEnd,
+            soundOn: toBool(s.soundOn, d.soundOn),
+            volume: toInt(s.volume, d.volume, 0, 150),
+            vibrateOn: toBool(s.vibrateOn, d.vibrateOn),
+            bellType: toInt(s.bellType, d.bellType, 1, 7),
+            bellDuration: toInt(s.bellDuration, d.bellDuration, 1, 3)
+        };
+    }
+
     function loadPresets() {
         try {
             var raw = localStorage.getItem(PRESETS_KEY);
-            if (raw) {
+            if (raw !== null) {
                 var parsed = JSON.parse(raw);
-                return parsed.map(function (p) {
-                    delete p.rounds;
-                    return p;
-                });
+                if (Array.isArray(parsed)) {
+                    var seen = {};
+                    return parsed.map(normalizePreset).filter(Boolean).map(function (p) {
+                        if (seen[p.id]) p.id = generateId();
+                        seen[p.id] = true;
+                        return p;
+                    });
+                }
             }
         } catch (e) {}
         return defaultPresets.map(function (p) { return Object.assign({}, p); });
@@ -40,26 +93,13 @@ var Settings = (function () {
     function loadAppSettings() {
         try {
             var raw = localStorage.getItem(APP_KEY);
-            if (raw) {
-                var saved = JSON.parse(raw);
-                var merged = {};
-                for (var k in defaultAppSettings) {
-                    merged[k] = saved.hasOwnProperty(k) ? saved[k] : defaultAppSettings[k];
-                }
-                if (merged.bellType < 1 || merged.bellType > 7) merged.bellType = 1;
-                if (merged.bellDuration < 1 || merged.bellDuration > 3) merged.bellDuration = 1;
-                return merged;
-            }
+            if (raw !== null) return normalizeAppSettings(JSON.parse(raw));
         } catch (e) {}
-        return Object.assign({}, defaultAppSettings);
+        return normalizeAppSettings(null);
     }
 
     function saveAppSettings(s) {
         try { localStorage.setItem(APP_KEY, JSON.stringify(s)); } catch (e) {}
-    }
-
-    function generateId() {
-        return 'p' + Date.now().toString(36);
     }
 
     function getRoundMs(preset) {
@@ -70,27 +110,16 @@ var Settings = (function () {
         return (preset.restMin * 60 + preset.restSec) * 1000;
     }
 
-    function getWarningMs(preset) {
-        return preset.warningSec * 1000;
-    }
-
-    function formatPresetDetail(p) {
-        var round = p.roundMin + 'm';
-        if (p.roundSec > 0) round += p.roundSec + 's';
-        var rest = p.restMin + 'm';
-        if (p.restSec > 0) rest += p.restSec + 's';
-        return '스파링 ' + round + '  ·  대기 ' + rest;
-    }
-
     return {
+        NAME_MAX: NAME_MAX,
         loadPresets: loadPresets,
         savePresets: savePresets,
         loadAppSettings: loadAppSettings,
         saveAppSettings: saveAppSettings,
+        normalizePreset: normalizePreset,
+        normalizeAppSettings: normalizeAppSettings,
         generateId: generateId,
         getRoundMs: getRoundMs,
-        getRestMs: getRestMs,
-        getWarningMs: getWarningMs,
-        formatPresetDetail: formatPresetDetail
+        getRestMs: getRestMs
     };
 })();

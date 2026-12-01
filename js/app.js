@@ -1,9 +1,12 @@
 (function () {
+    var APP_VERSION = '1.1.0';
+    var CONFIRM_MS = 2500;
     var $ = function (id) { return document.getElementById(id); };
-    var app = $('app');
+    var S = Timer.State;
 
     var presets = Settings.loadPresets();
     var appSettings = Settings.loadAppSettings();
+    var currentScreen = 'dashboard';
     var editingPresetId = null;
     var lastTickSec = -1;
     var lastScreenOnState = null;
@@ -22,12 +25,11 @@
         scheduleBadge: $('schedule-badge'),
         scheduleText: $('schedule-text'),
         presetList: $('preset-list'),
+        presetEmpty: $('preset-empty'),
         btnAddPreset: $('btn-add-preset'),
         btnAppSettings: $('btn-app-settings'),
-        btnBack: $('btn-back'),
-        timerPresetName: $('timer-preset-name'),
         countdown: $('countdown'),
-        cdMinLine: $('cd-min-line'),
+        cdMinNum: $('cd-min-num'),
         cdSecLine: $('cd-sec-line'),
         timerBarFill: $('timer-bar-fill'),
         timerBarTopFill: $('timer-bar-top-fill'),
@@ -47,37 +49,90 @@
         asEnd: $('as-end'),
         asSound: $('as-sound'),
         asVolume: $('as-volume'),
+        asVolumeVal: $('as-volume-val'),
         asVibrate: $('as-vibrate'),
         btnTestSound: $('btn-test-sound'),
-        btnSaveAppSettings: $('btn-save-app-settings')
+        btnSaveAppSettings: $('btn-save-app-settings'),
+        appVersion: $('app-version'),
+        toast: $('toast')
     };
 
-    function showScreen(name) {
-        Object.keys(screens).forEach(function (k) { screens[k].classList.remove('active'); });
-        screens[name].classList.add('active');
+    function pad2(n) { return String(n).padStart(2, '0'); }
+
+    function formatClock(totalSec) {
+        return Math.floor(totalSec / 60) + ':' + pad2(totalSec % 60);
     }
 
+    // ── Toast ──
+    var toastTimer = null;
+    function showToast(msg) {
+        els.toast.textContent = msg;
+        els.toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { els.toast.classList.remove('show'); }, 2200);
+    }
+
+    // ── Navigation ──
+    // Sub-screens are pushed onto browser history so the browser / Android back button works.
+    function setScreen(name) {
+        var prev = currentScreen;
+        if (prev === name) return;
+        if (prev === 'settings') applySoundSettings();
+        if (prev === 'timer') Sound.stopKeepAlive();
+        Object.keys(screens).forEach(function (k) {
+            screens[k].classList.toggle('active', k === name);
+        });
+        currentScreen = name;
+        if (name === 'timer') Sound.startKeepAlive();
+        updateKeepScreenOn();
+    }
+
+    function navigate(name) {
+        if (name === currentScreen) return;
+        if (name === 'dashboard') {
+            history.back();
+            return;
+        }
+        history.pushState({ screen: name }, '');
+        setScreen(name);
+    }
+
+    window.addEventListener('popstate', function (e) {
+        var target = (e.state && e.state.screen) || 'dashboard';
+        if (currentScreen === 'timer' && target !== 'timer' && Timer.getState() !== S.IDLE) {
+            history.pushState({ screen: 'timer' }, '');
+            showToast('리셋한 뒤 나갈 수 있어요');
+            return;
+        }
+        if (currentScreen === 'dashboard' && target !== 'dashboard') {
+            // Forward navigation into a stale sub-screen: stay on the dashboard.
+            history.back();
+            return;
+        }
+        setScreen(target);
+    });
+
     // ── Schedule / Screen ──
+    function toMinutes(hhmm) {
+        var p = hhmm.split(':');
+        return parseInt(p[0], 10) * 60 + parseInt(p[1], 10);
+    }
+
     function isScheduleActive() {
         if (!appSettings.scheduleEnabled) return false;
         var now = new Date();
         var cur = now.getHours() * 60 + now.getMinutes();
-        var sp = appSettings.scheduleStart.split(':');
-        var ep = appSettings.scheduleEnd.split(':');
-        var sm = parseInt(sp[0]) * 60 + parseInt(sp[1]);
-        var em = parseInt(ep[0]) * 60 + parseInt(ep[1]);
+        var sm = toMinutes(appSettings.scheduleStart);
+        var em = toMinutes(appSettings.scheduleEnd);
         return sm <= em ? (cur >= sm && cur < em) : (cur >= sm || cur < em);
     }
 
     function updateKeepScreenOn() {
-        var timerOn = screens.timer.classList.contains('active');
+        var timerOn = currentScreen === 'timer';
         var scheduleNow = isScheduleActive();
         var shouldBeOn = timerOn || scheduleNow;
 
-        if (lastScheduleActive && !scheduleNow && !timerOn) {
-            Bridge.screenOff();
-        }
-
+        if (lastScheduleActive && !scheduleNow && !timerOn) Bridge.screenOff();
         lastScheduleActive = scheduleNow;
 
         if (shouldBeOn !== lastScreenOnState) {
@@ -87,25 +142,21 @@
     }
 
     // ── Clock ──
+    var DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
     function updateClock() {
         var now = new Date();
-        var days = ['일', '월', '화', '수', '목', '금', '토'];
         els.dashDate.textContent =
-            now.getFullYear() + '.' +
-            String(now.getMonth() + 1).padStart(2, '0') + '.' +
-            String(now.getDate()).padStart(2, '0') +
-            ' ' + days[now.getDay()] + '요일';
+            now.getFullYear() + '.' + pad2(now.getMonth() + 1) + '.' + pad2(now.getDate()) +
+            ' ' + DAYS[now.getDay()] + '요일';
         els.dashTime.textContent =
-            String(now.getHours()).padStart(2, '0') + ':' +
-            String(now.getMinutes()).padStart(2, '0') + ':' +
-            String(now.getSeconds()).padStart(2, '0');
+            pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
 
         if (appSettings.scheduleEnabled) {
             els.scheduleBadge.classList.remove('hidden');
-            var active = isScheduleActive();
             els.scheduleText.textContent =
                 appSettings.scheduleStart + ' ~ ' + appSettings.scheduleEnd +
-                (active ? '  운영중' : '  대기중');
+                (isScheduleActive() ? '  운영중' : '  대기중');
         } else {
             els.scheduleBadge.classList.add('hidden');
         }
@@ -113,12 +164,30 @@
         updateKeepScreenOn();
     }
 
+    // Aligned to the start of each second so the clock never skips a digit.
+    function scheduleClock() {
+        updateClock();
+        setTimeout(scheduleClock, 1000 - (Date.now() % 1000) + 15);
+    }
+
     // ── Presets ──
+    function formatTagTime(ms) {
+        var sec = Math.round(ms / 1000);
+        var m = Math.floor(sec / 60);
+        var s = sec % 60;
+        if (m > 0 && s > 0) return m + 'm ' + s + 's';
+        if (m > 0) return m + 'm';
+        return s + 's';
+    }
+
     function renderPresets() {
         els.presetList.innerHTML = '';
+        els.presetEmpty.classList.toggle('hidden', presets.length > 0);
         presets.forEach(function (p) {
             var card = document.createElement('div');
             card.className = 'preset-card';
+            card.setAttribute('role', 'button');
+            card.tabIndex = 0;
 
             var accent = document.createElement('div');
             accent.className = 'preset-accent';
@@ -133,17 +202,15 @@
             var times = document.createElement('div');
             times.className = 'preset-times';
 
-            var roundMs = Settings.getRoundMs(p);
-            var restMs = Settings.getRestMs(p);
             var roundLabel = document.createElement('span');
             roundLabel.className = 'preset-time preset-time-round';
-            roundLabel.textContent = formatTagTime(roundMs);
+            roundLabel.textContent = formatTagTime(Settings.getRoundMs(p));
             var sep = document.createElement('span');
             sep.className = 'preset-time-sep';
             sep.textContent = '/';
             var restLabel = document.createElement('span');
             restLabel.className = 'preset-time preset-time-rest';
-            restLabel.textContent = formatTagTime(restMs);
+            restLabel.textContent = formatTagTime(Settings.getRestMs(p));
 
             times.appendChild(roundLabel);
             times.appendChild(sep);
@@ -152,8 +219,10 @@
             info.appendChild(times);
 
             var editBtn = document.createElement('button');
+            editBtn.type = 'button';
             editBtn.className = 'preset-edit-btn';
-            editBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>';
+            editBtn.setAttribute('aria-label', p.name + ' 편집');
+            editBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>';
             editBtn.addEventListener('click', function (e) {
                 e.stopPropagation();
                 openPresetEdit(p);
@@ -162,93 +231,97 @@
             card.appendChild(accent);
             card.appendChild(info);
             card.appendChild(editBtn);
-            card.addEventListener('click', function () {
-                Sound.unlock();
-                startTimer(p);
+            card.addEventListener('click', function () { startTimer(p); });
+            card.addEventListener('keydown', function (e) {
+                if (e.target === card && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    startTimer(p);
+                }
             });
             els.presetList.appendChild(card);
         });
     }
 
-    function formatTagTime(ms) {
-        var sec = Math.round(ms / 1000);
-        var m = Math.floor(sec / 60);
-        var s = sec % 60;
-        if (m > 0 && s > 0) return m + 'm ' + s + 's';
-        if (m > 0) return m + 'm';
-        return s + 's';
+    // ── Timer ──
+    var resetArmed = false;
+    var resetArmTimer = null;
+    var view = {};
+
+    function setText(el, key, value) {
+        if (view[key] !== value) {
+            view[key] = value;
+            el.textContent = value;
+        }
     }
 
-    // ── Timer ──
     function startTimer(preset) {
-        els.timerPresetName.textContent = preset.name;
+        Sound.unlock();
+        disarmReset();
         lastTickSec = -1;
         Timer.configure(preset);
-        showScreen('timer');
-        updateKeepScreenOn();
-        Sound.startKeepAlive();
+        navigate('timer');
     }
 
-    function formatTime(ms) {
-        var sec = Math.ceil(ms / 1000);
-        var m = Math.floor(sec / 60);
-        var s = sec % 60;
-        return m + ':' + String(s).padStart(2, '0');
+    function disarmReset() {
+        resetArmed = false;
+        clearTimeout(resetArmTimer);
     }
 
     function updateTimerDisplay(status) {
         var sec = Math.ceil(status.remainingMs / 1000);
-        var isRunning = status.state === Timer.State.RUNNING;
-        var isResting = status.state === Timer.State.RESTING;
-        var isActive = isRunning || isResting;
-        var showBigSec = isActive && sec <= 60 && sec > 0;
-        var isWarning = isRunning && sec <= status.warningSec && sec > 0;
-        var isFinalTen = isActive && sec <= 10 && sec > 0;
-
+        var active = status.state === S.RUNNING || status.state === S.RESTING;
         var m = Math.floor(sec / 60);
-        var s = sec % 60;
-        if (m > 0) {
-            els.cdMinLine.innerHTML = m + '<span class="unit">m</span>';
-            els.cdSecLine.textContent = String(s).padStart(2, '0');
-            els.countdown.classList.add('two-line');
-        } else {
-            els.cdSecLine.textContent = sec > 0 ? sec : '0';
-            els.countdown.classList.remove('two-line');
-        }
-        if (sec > 0 && sec <= 9 && m === 0) {
-            els.countdown.classList.add('single-digit');
-        } else {
-            els.countdown.classList.remove('single-digit');
+        var twoLine = m > 0;
+
+        setText(els.cdMinNum, 'min', twoLine ? String(m) : '');
+        setText(els.cdSecLine, 'sec', twoLine ? pad2(sec % 60) : String(sec));
+        var cdClass = twoLine ? 'two-line' : (sec <= 9 ? 'single-digit' : '');
+        if (view.cdClass !== cdClass) {
+            view.cdClass = cdClass;
+            els.countdown.className = cdClass;
         }
 
-        var pct = (status.progress * 100) + '%';
-        els.timerBarFill.style.width = pct;
-        if (els.timerBarTopFill) els.timerBarTopFill.style.width = pct;
-        var elapsed = status.totalMs - status.remainingMs;
-        els.timerBarElapsed.textContent = formatTime(elapsed);
-        els.timerBarTotal.textContent = formatTime(status.totalMs);
+        var stateName = status.state;
+        if (status.state === S.RUNNING && status.warningSec > 0 && sec <= status.warningSec) {
+            stateName = 'warning';
+        }
+        if (view.state !== stateName) {
+            view.state = stateName;
+            screens.timer.dataset.state = stateName;
+        }
+        if (view.phase !== status.phase) {
+            view.phase = status.phase;
+            screens.timer.dataset.phase = status.phase;
+        }
 
-        // 10초전 째깍 소리
-        if (isFinalTen && sec !== lastTickSec) {
+        var progress = Math.max(0, Math.min(1, status.progress));
+        var progressKey = Math.round(progress * 2000);
+        if (view.progress !== progressKey) {
+            view.progress = progressKey;
+            var t = 'scaleX(' + progress.toFixed(4) + ')';
+            els.timerBarFill.style.transform = t;
+            els.timerBarTopFill.style.transform = t;
+        }
+        setText(els.timerBarElapsed, 'elapsed', formatClock(Math.floor((status.totalMs - status.remainingMs) / 1000)));
+        setText(els.timerBarTotal, 'total', formatClock(Math.round(status.totalMs / 1000)));
+
+        // Final-10-second ticks; skipped on a period's first second so they don't clash with the bell.
+        var totalSec = Math.ceil(status.totalMs / 1000);
+        if (active && sec >= 1 && sec <= 10 && sec < totalSec && sec !== lastTickSec) {
             lastTickSec = sec;
             if (appSettings.soundOn) Sound.playCountTick();
             if (appSettings.vibrateOn) Bridge.vibrate(30);
         }
 
-        // 상태 클래스
-        var cls = status.state;
-        if (isWarning) cls = 'warning';
-        else if (isResting && showBigSec) cls = 'resting-bigsec';
-        else if (showBigSec) cls = 'bigsec';
-        if (status.state === Timer.State.PAUSED) cls = 'paused';
-        app.className = cls ? 'state-' + cls : '';
-
-        // 상태 라벨 (제거됨, 색상으로 구분)
-
-        // 버튼
-        var btnLabels = { idle: '시작', paused: '계속' };
-        els.btnStart.textContent = btnLabels[status.state] || '정지';
-        els.btnReset.textContent = status.state === 'idle' ? '홈' : '리셋';
+        if (!active) disarmReset();
+        setText(els.btnStart, 'start',
+            status.state === S.IDLE ? '시작' : status.state === S.PAUSED ? '계속' : '정지');
+        setText(els.btnReset, 'reset',
+            status.state === S.IDLE ? '홈' : resetArmed ? '한 번 더' : '리셋');
+        if (view.armed !== resetArmed) {
+            view.armed = resetArmed;
+            els.btnReset.classList.toggle('armed', resetArmed);
+        }
     }
 
     Timer.on('update', updateTimerDisplay);
@@ -258,6 +331,7 @@
         if (appSettings.soundOn) Sound.playRoundStart(appSettings.bellType);
         if (appSettings.vibrateOn) Bridge.vibrate(300);
     });
+
     Timer.on('restStart', function () {
         lastTickSec = -1;
         if (appSettings.soundOn) Sound.playRoundEnd(appSettings.bellType);
@@ -267,41 +341,54 @@
     els.btnStart.addEventListener('click', function () {
         Sound.unlock();
         var s = Timer.getState();
-        if (s === Timer.State.RUNNING || s === Timer.State.RESTING) Timer.pause();
+        if (s === S.RUNNING || s === S.RESTING) Timer.pause();
         else Timer.start();
     });
 
+    // While the clock is running, reset needs a second tap so a stray touch can't wipe the round.
     els.btnReset.addEventListener('click', function () {
         var s = Timer.getState();
-        if (s === Timer.State.IDLE) {
-            Sound.stopKeepAlive();
-            app.className = '';
-            showScreen('dashboard');
-            updateKeepScreenOn();
-        } else {
-            Timer.reset();
-            lastTickSec = -1;
+        if (s === S.IDLE) {
+            navigate('dashboard');
+            return;
         }
+        if ((s === S.RUNNING || s === S.RESTING) && !resetArmed) {
+            resetArmed = true;
+            clearTimeout(resetArmTimer);
+            resetArmTimer = setTimeout(function () {
+                resetArmed = false;
+                updateTimerDisplay(Timer.getStatus());
+            }, CONFIRM_MS);
+            updateTimerDisplay(Timer.getStatus());
+            return;
+        }
+        disarmReset();
+        lastTickSec = -1;
+        Timer.reset();
     });
 
     // ── Preset Edit ──
     var editRoundSec = 300;
     var editRestSec = 60;
     var editWarningSec = 10;
-
-    function formatTimeStepper(totalSec) {
-        var m = Math.floor(totalSec / 60);
-        var s = totalSec % 60;
-        return m + ':' + String(s).padStart(2, '0');
-    }
+    var deleteArmed = false;
+    var deleteArmTimer = null;
 
     function updateTimeDisplays() {
-        els.peRoundDisplay.textContent = formatTimeStepper(editRoundSec);
-        els.peRestDisplay.textContent = formatTimeStepper(editRestSec);
+        els.peRoundDisplay.textContent = formatClock(editRoundSec);
+        els.peRestDisplay.textContent = formatClock(editRestSec);
         els.peWarningDisplay.textContent = editWarningSec + '초';
     }
 
+    function disarmDelete() {
+        deleteArmed = false;
+        clearTimeout(deleteArmTimer);
+        els.btnDeletePreset.textContent = '이 프리셋 삭제';
+        els.btnDeletePreset.classList.remove('armed');
+    }
+
     function openPresetEdit(preset) {
+        disarmDelete();
         if (preset) {
             editingPresetId = preset.id;
             els.presetEditTitle.textContent = '프리셋 수정';
@@ -320,77 +407,97 @@
             els.btnDeletePreset.classList.add('hidden');
         }
         updateTimeDisplays();
-        showScreen('presetEdit');
+        navigate('presetEdit');
     }
 
     document.querySelectorAll('.ts-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {
-            var target = btn.dataset.ts;
-            var delta = parseInt(btn.dataset.delta);
-            if (target === 'round') {
-                editRoundSec = Math.max(30, Math.min(5940, editRoundSec + delta));
-            } else if (target === 'rest') {
-                editRestSec = Math.max(0, Math.min(5940, editRestSec + delta));
-            } else if (target === 'warning') {
-                editWarningSec = Math.max(0, Math.min(60, editWarningSec + delta));
+            var delta = parseInt(btn.dataset.delta, 10);
+            switch (btn.dataset.ts) {
+                case 'round':
+                    editRoundSec = Math.max(30, Math.min(5940, editRoundSec + delta));
+                    break;
+                case 'rest':
+                    editRestSec = Math.max(0, Math.min(5940, editRestSec + delta));
+                    break;
+                case 'warning':
+                    editWarningSec = Math.max(0, Math.min(60, editWarningSec + delta));
+                    break;
             }
             updateTimeDisplays();
         });
     });
 
-    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-
     els.btnSavePreset.addEventListener('click', function () {
-        if (editRoundSec < 30) editRoundSec = 30;
-        var p = {
+        var p = Settings.normalizePreset({
             id: editingPresetId || Settings.generateId(),
-            name: els.peName.value.trim() || '프리셋',
+            name: els.peName.value,
             roundMin: Math.floor(editRoundSec / 60),
             roundSec: editRoundSec % 60,
             restMin: Math.floor(editRestSec / 60),
             restSec: editRestSec % 60,
             warningSec: editWarningSec
-        };
-        if (editingPresetId) {
-            var idx = presets.findIndex(function (x) { return x.id === editingPresetId; });
-            if (idx >= 0) presets[idx] = p;
-        } else {
-            presets.push(p);
-        }
+        });
+        var idx = presets.findIndex(function (x) { return x.id === p.id; });
+        if (idx >= 0) presets[idx] = p;
+        else presets.push(p);
         Settings.savePresets(presets);
         renderPresets();
-        showScreen('dashboard');
+        navigate('dashboard');
     });
 
     els.btnDeletePreset.addEventListener('click', function () {
         if (!editingPresetId) return;
-        presets = presets.filter(function (x) { return x.id !== editingPresetId; });
+        if (!deleteArmed) {
+            deleteArmed = true;
+            els.btnDeletePreset.textContent = '한 번 더 누르면 삭제됩니다';
+            els.btnDeletePreset.classList.add('armed');
+            clearTimeout(deleteArmTimer);
+            deleteArmTimer = setTimeout(disarmDelete, CONFIRM_MS + 500);
+            return;
+        }
+        disarmDelete();
+        var id = editingPresetId;
+        presets = presets.filter(function (x) { return x.id !== id; });
         Settings.savePresets(presets);
         renderPresets();
-        showScreen('dashboard');
+        navigate('dashboard');
+    });
+
+    els.peName.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') els.peName.blur();
     });
 
     els.btnAddPreset.addEventListener('click', function () { openPresetEdit(null); });
 
     // ── App Settings ──
-    function getSelectedBellType() {
-        var checked = document.querySelector('input[name="bell-type"]:checked');
-        return checked ? parseInt(checked.value) : 1;
+    function applySoundSettings() {
+        Sound.setVolume(appSettings.volume);
+        Sound.setBellDuration(appSettings.bellDuration);
     }
 
-    function setSelectedBellType(v) {
-        var el = document.querySelector('input[name="bell-type"][value="' + v + '"]');
+    function checkedValue(name, fallback) {
+        var el = document.querySelector('input[name="' + name + '"]:checked');
+        return el ? parseInt(el.value, 10) : fallback;
+    }
+
+    function setChecked(name, value) {
+        var el = document.querySelector('input[name="' + name + '"][value="' + value + '"]');
         if (el) el.checked = true;
     }
 
-    function getSelectedBellDuration() {
-        var checked = document.querySelector('input[name="bell-dur"]:checked');
-        return checked ? parseInt(checked.value) : 1;
+    function readVolume() {
+        var v = parseInt(els.asVolume.value, 10);
+        return isNaN(v) ? appSettings.volume : v;
     }
 
-    function setSelectedBellDuration(v) {
-        var el = document.querySelector('input[name="bell-dur"][value="' + v + '"]');
-        if (el) el.checked = true;
+    function updateVolumeLabel() {
+        els.asVolumeVal.textContent = readVolume() + '%';
+    }
+
+    function previewBell() {
+        Sound.unlock();
+        Sound.preview(checkedValue('bell-type', 1), readVolume(), checkedValue('bell-dur', 1));
     }
 
     els.btnAppSettings.addEventListener('click', function () {
@@ -400,73 +507,52 @@
         els.asSound.checked = appSettings.soundOn;
         els.asVolume.value = appSettings.volume;
         els.asVibrate.checked = appSettings.vibrateOn;
-        setSelectedBellType(appSettings.bellType);
-        setSelectedBellDuration(appSettings.bellDuration);
-        showScreen('settings');
+        setChecked('bell-type', appSettings.bellType);
+        setChecked('bell-dur', appSettings.bellDuration);
+        updateVolumeLabel();
+        navigate('settings');
     });
 
     els.btnSaveAppSettings.addEventListener('click', function () {
-        var vol = parseInt(els.asVolume.value) || 80;
-        appSettings = {
+        appSettings = Settings.normalizeAppSettings({
             scheduleEnabled: els.asEnabled.checked,
-            scheduleStart: els.asStart.value || '18:00',
-            scheduleEnd: els.asEnd.value || '22:00',
+            scheduleStart: els.asStart.value,
+            scheduleEnd: els.asEnd.value,
             soundOn: els.asSound.checked,
-            volume: vol,
+            volume: readVolume(),
             vibrateOn: els.asVibrate.checked,
-            bellType: getSelectedBellType(),
-            bellDuration: getSelectedBellDuration()
-        };
+            bellType: checkedValue('bell-type', 1),
+            bellDuration: checkedValue('bell-dur', 1)
+        });
         Settings.saveAppSettings(appSettings);
-        Sound.setVolume(vol);
-        Sound.setBellDuration(appSettings.bellDuration);
-        showScreen('dashboard');
+        applySoundSettings();
+        updateClock();
+        navigate('dashboard');
     });
 
-    els.btnTestSound.addEventListener('click', function () {
-        Sound.unlock();
-        Sound.setVolume(parseInt(els.asVolume.value) || 100);
-        Sound.setBellDuration(getSelectedBellDuration());
-        Sound.playBell(getSelectedBellType());
+    els.asVolume.addEventListener('input', updateVolumeLabel);
+    els.asVolume.addEventListener('change', previewBell);
+    els.btnTestSound.addEventListener('click', previewBell);
+    document.querySelectorAll('input[name="bell-type"], input[name="bell-dur"]').forEach(function (radio) {
+        radio.addEventListener('change', previewBell);
     });
 
-    document.querySelectorAll('input[name="bell-type"]').forEach(function (radio) {
-        radio.addEventListener('change', function () {
-            Sound.unlock();
-            Sound.setVolume(parseInt(els.asVolume.value) || 100);
-            Sound.setBellDuration(getSelectedBellDuration());
-            Sound.playBell(parseInt(this.value));
-        });
-    });
-
-    document.querySelectorAll('input[name="bell-dur"]').forEach(function (radio) {
-        radio.addEventListener('change', function () {
-            Sound.unlock();
-            Sound.setVolume(parseInt(els.asVolume.value) || 100);
-            Sound.setBellDuration(parseInt(this.value));
-            Sound.playBell(getSelectedBellType());
-        });
-    });
-
-    // ── Close & Stepper buttons ──
     document.querySelectorAll('[data-close]').forEach(function (btn) {
-        btn.addEventListener('click', function () { showScreen('dashboard'); });
+        btn.addEventListener('click', function () { navigate('dashboard'); });
     });
 
-    document.querySelectorAll('.stepper-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            if (!btn.dataset.target) return;
-            var t = $(btn.dataset.target);
-            if (!t) return;
-            var d = parseInt(btn.dataset.delta);
-            t.value = clamp((parseInt(t.value) || 0) + d, parseInt(t.min) || 0, parseInt(t.max) || 99);
-        });
-    });
+    // Lets the Android shell refresh the page only when nothing is in progress.
+    window.BJJApp = {
+        canReload: function () {
+            return currentScreen === 'dashboard' && Timer.getState() === S.IDLE;
+        }
+    };
 
     // ── Init ──
-    Sound.setVolume(appSettings.volume);
-    Sound.setBellDuration(appSettings.bellDuration);
+    history.replaceState({ screen: 'dashboard' }, '');
+    els.appVersion.textContent =
+        'BJJ Timer v' + APP_VERSION + (Bridge.isAndroidWebView() ? ' · Android' : ' · Web');
+    applySoundSettings();
     renderPresets();
-    updateClock();
-    setInterval(updateClock, 1000);
+    scheduleClock();
 })();

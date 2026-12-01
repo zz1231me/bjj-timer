@@ -1,14 +1,20 @@
 package com.bjjtimer.app
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -20,6 +26,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -29,14 +36,21 @@ import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var webView: WebView
-    private lateinit var webAppInterface: WebAppInterface
-    private val timerUrl = "https://zz1231me.github.io/bjj-timer/"
-    private val prefsName = "bjj_timer_prefs"
-    private val keyLastRefresh = "last_refresh_date"
+    private companion object {
+        const val TIMER_URL = "https://zz1231me.github.io/bjj-timer/"
+        const val APP_HOST = "zz1231me.github.io"
+        const val APP_PATH_PREFIX = "/bjj-timer/"
+        const val PREFS_NAME = "bjj_timer_prefs"
+        const val KEY_LAST_REFRESH = "last_refresh_date"
+        const val KEY_ORIGINAL_VOLUME = "original_music_volume"
+    }
 
-    private var errorRetried = false
+    private lateinit var webView: WebView
     private val handler = Handler(Looper.getMainLooper())
+
+    private var mainFrameFailed = false
+    private var retriedFromCache = false
+    private var showingOfflinePage = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,83 +62,145 @@ class MainActivity : AppCompatActivity() {
 
         recoverMusicVolume()
 
-        val needsRefresh = shouldRefreshToday()
-        val online = isNetworkAvailable()
-
         try {
-            webView = WebView(this).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.mediaPlaybackRequiresUserGesture = false
-                settings.databaseEnabled = true
-                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-
-                settings.cacheMode = when {
-                    needsRefresh && online -> WebSettings.LOAD_NO_CACHE
-                    online -> WebSettings.LOAD_DEFAULT
-                    else -> WebSettings.LOAD_CACHE_ELSE_NETWORK
-                }
-
-                webViewClient = object : WebViewClient() {
-                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                        super.onPageStarted(view, url, favicon)
-                    }
-
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        super.onPageFinished(view, url)
-                        errorRetried = false
-                        if (url != null && url.startsWith(timerUrl)) {
-                            markRefreshedToday()
-                            view?.settings?.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
-                        }
-                    }
-
-                    override fun onReceivedError(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                        error: WebResourceError?
-                    ) {
-                        super.onReceivedError(view, request, error)
-                        if (request?.isForMainFrame == true && !errorRetried) {
-                            errorRetried = true
-                            view?.settings?.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
-                            view?.loadUrl(timerUrl)
-                        }
-                    }
-                }
-
-                webChromeClient = WebChromeClient()
-
-                webAppInterface = WebAppInterface(this@MainActivity)
-                addJavascriptInterface(webAppInterface, "AndroidBridge")
-            }
+            webView = WebView(this)
         } catch (e: Exception) {
             Toast.makeText(this, "WebView 초기화 실패", Toast.LENGTH_LONG).show()
             finish()
             return
         }
 
+        webView.setBackgroundColor(Color.BLACK)
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            cacheMode = WebSettings.LOAD_DEFAULT
+            allowFileAccess = false
+            allowContentAccess = false
+            // The layout sizes the countdown from the viewport; system font scaling would clip it.
+            textZoom = 100
+        }
+        webView.webViewClient = AppWebViewClient()
+        webView.webChromeClient = WebChromeClient()
+        webView.addJavascriptInterface(WebAppInterface(this), "AndroidBridge")
+
         setContentView(webView)
         applyFullscreen()
 
         ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
             if (insets.isVisible(WindowInsetsCompat.Type.navigationBars()) ||
-                insets.isVisible(WindowInsetsCompat.Type.statusBars())) {
+                insets.isVisible(WindowInsetsCompat.Type.statusBars())
+            ) {
+                handler.removeCallbacksAndMessages(null)
                 handler.postDelayed({ applyFullscreen() }, 500)
             }
             WindowInsetsCompat.CONSUMED
         }
 
-        if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState)
-        } else {
-            webView.loadUrl(timerUrl)
+        // The web app keeps its screens in history, so back walks the app's screens first.
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (webView.canGoBack()) {
+                    webView.goBack()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        })
+
+        if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
+            webView.loadUrl(TIMER_URL)
         }
+    }
+
+    private inner class AppWebViewClient : WebViewClient() {
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (isAppUrl(request.url)) return false
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, request.url))
+            } catch (_: ActivityNotFoundException) {
+            }
+            return true
+        }
+
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            super.onPageStarted(view, url, favicon)
+            mainFrameFailed = false
+        }
+
+        override fun onReceivedError(
+            view: WebView,
+            request: WebResourceRequest,
+            error: WebResourceError
+        ) {
+            super.onReceivedError(view, request, error)
+            if (request.isForMainFrame) mainFrameFailed = true
+        }
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            super.onPageFinished(view, url)
+            if (url == null || !isAppUrl(Uri.parse(url))) return
+
+            if (mainFrameFailed) {
+                if (!retriedFromCache) {
+                    retriedFromCache = true
+                    view.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+                    view.loadUrl(TIMER_URL)
+                } else {
+                    showOfflinePage()
+                }
+                return
+            }
+
+            retriedFromCache = false
+            view.settings.cacheMode = WebSettings.LOAD_DEFAULT
+            markRefreshedToday()
+            if (showingOfflinePage) {
+                showingOfflinePage = false
+                view.clearHistory()
+            }
+        }
+    }
+
+    private fun isAppUrl(uri: Uri?): Boolean {
+        if (uri == null) return false
+        return uri.scheme == "https" &&
+            uri.host == APP_HOST &&
+            (uri.path ?: "").startsWith(APP_PATH_PREFIX)
+    }
+
+    private fun showOfflinePage() {
+        retriedFromCache = false
+        showingOfflinePage = true
+        webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
+        val html = """
+            <!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <style>
+            html,body{height:100%;margin:0;background:#000;color:#bbb;font-family:sans-serif}
+            body{display:flex;flex-direction:column;align-items:center;justify-content:center;
+                 gap:14px;padding:24px;box-sizing:border-box;text-align:center}
+            h1{margin:0;color:#FFD600;font-size:22px}
+            p{margin:0;line-height:1.6}
+            button{margin-top:10px;height:52px;padding:0 36px;border:0;border-radius:12px;
+                   background:#FFD600;color:#000;font-size:16px;font-weight:800}
+            </style></head><body>
+            <h1>연결할 수 없습니다</h1>
+            <p>인터넷 연결을 확인한 뒤<br>다시 시도해 주세요.</p>
+            <button onclick="location.href='$TIMER_URL'">다시 시도</button>
+            </body></html>
+        """.trimIndent()
+        webView.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        webView.saveState(outState)
+        if (::webView.isInitialized) webView.saveState(outState)
     }
 
     fun applyFullscreen() {
@@ -147,25 +223,44 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Undoes the dimming applied by [WebAppInterface.screenOff]. Returns true if it was dimmed. */
+    fun restoreBrightness(): Boolean {
+        val params = window.attributes
+        if (params.screenBrightness != 0f) return false
+        params.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        window.attributes = params
+        return true
+    }
+
+    // After the schedule dims the screen, the first touch only wakes it instead of pressing a button.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && restoreBrightness()) return true
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onResume() {
         super.onResume()
+        if (!::webView.isInitialized) return
         webView.onResume()
         applyFullscreen()
-
-        val params = window.attributes
-        if (params.screenBrightness == 0f) {
-            params.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-            window.attributes = params
-        }
+        restoreBrightness()
 
         if (shouldRefreshToday() && isNetworkAvailable()) {
-            webView.settings.cacheMode = WebSettings.LOAD_NO_CACHE
-            webView.reload()
+            if (showingOfflinePage) webView.loadUrl(TIMER_URL) else reloadIfIdle()
+        }
+    }
+
+    // Picks up a new web version once a day, but never while a timer is in progress.
+    private fun reloadIfIdle() {
+        webView.evaluateJavascript(
+            "(function(){try{return !!(window.BJJApp&&window.BJJApp.canReload());}catch(e){return false;}})()"
+        ) { result ->
+            if (result == "true") webView.reload()
         }
     }
 
     override fun onPause() {
-        webView.onPause()
+        if (::webView.isInitialized) webView.onPause()
         super.onPause()
     }
 
@@ -174,55 +269,35 @@ class MainActivity : AppCompatActivity() {
         if (hasFocus) applyFullscreen()
     }
 
-    @Deprecated("Use OnBackPressedCallback instead")
-    override fun onBackPressed() {
-        if (webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
-        }
-    }
-
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        webView.removeJavascriptInterface("AndroidBridge")
-        webView.destroy()
+        if (::webView.isInitialized) {
+            webView.removeJavascriptInterface("AndroidBridge")
+            webView.destroy()
+        }
         super.onDestroy()
     }
 
-    private fun todayString(): String {
-        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-    }
+    private fun prefs() = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private fun shouldRefreshToday(): Boolean {
-        val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-        val last = prefs.getString(keyLastRefresh, "") ?: ""
-        return last != todayString()
-    }
+    private fun todayString(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    private fun shouldRefreshToday(): Boolean = prefs().getString(KEY_LAST_REFRESH, "") != todayString()
 
     private fun markRefreshedToday() {
-        getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-            .edit()
-            .putString(keyLastRefresh, todayString())
-            .apply()
+        prefs().edit().putString(KEY_LAST_REFRESH, todayString()).apply()
     }
 
+    // Older builds lowered the media volume and could leave it at 0; put it back on launch.
     private fun recoverMusicVolume() {
-        val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-        val saved = prefs.getInt("original_music_volume", -1)
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val saved = prefs().getInt(KEY_ORIGINAL_VOLUME, -1)
         if (saved > 0) {
-            val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
-            val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
-            am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, saved.coerceAtMost(max), 0)
-            prefs.edit().remove("original_music_volume").apply()
-        } else {
-            val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
-            val cur = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
-            val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
-            if (cur <= 1 && max > 1) {
-                am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (max * 7 / 10).coerceAtLeast(1), 0)
-            }
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, saved.coerceAtMost(max), 0)
+            prefs().edit().remove(KEY_ORIGINAL_VOLUME).apply()
+        } else if (am.getStreamVolume(AudioManager.STREAM_MUSIC) <= 1 && max > 1) {
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, (max * 7 / 10).coerceAtLeast(1), 0)
         }
     }
 
