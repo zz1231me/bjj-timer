@@ -70,6 +70,21 @@ var Bridge = (function () {
         }
     }
 
+    // Screen pinning (kiosk lock). Only in an app build that has it; older APKs don't.
+    function supportsPinning() {
+        return isAndroidWebView() && typeof window.AndroidBridge.setPinned === 'function';
+    }
+
+    function setPinned(on) {
+        if (!supportsPinning()) return;
+        try { window.AndroidBridge.setPinned(!!on); } catch (e) {}
+    }
+
+    function isPinned() {
+        if (!supportsPinning()) return false;
+        try { return !!window.AndroidBridge.isPinned(); } catch (e) { return false; }
+    }
+
     function requestAudioFocus() {
         if (isAndroidWebView()) {
             try { return window.AndroidBridge.requestAudioFocus(); } catch (e) {}
@@ -88,6 +103,9 @@ var Bridge = (function () {
         keepScreenOn: keepScreenOn,
         screenOff: screenOff,
         vibrate: vibrate,
+        supportsPinning: supportsPinning,
+        setPinned: setPinned,
+        isPinned: isPinned,
         requestAudioFocus: requestAudioFocus,
         abandonAudioFocus: abandonAudioFocus
     };

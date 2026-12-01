@@ -1,5 +1,5 @@
 (function () {
-    var APP_VERSION = '1.2.0';
+    var APP_VERSION = '1.3.0';
     var CONFIRM_MS = 2500;
     // Taps this soon after a screen change are ignored, so a double tap can't hit the next screen.
     var GHOST_TAP_MS = 350;
@@ -58,6 +58,8 @@
         asVolume: $('as-volume'),
         asVolumeVal: $('as-volume-val'),
         asVibrate: $('as-vibrate'),
+        kioskSection: $('kiosk-section'),
+        asKiosk: $('as-kiosk'),
         btnTestSound: $('btn-test-sound'),
         btnSaveAppSettings: $('btn-save-app-settings'),
         appVersion: $('app-version'),
@@ -559,6 +561,8 @@
         els.asVibrate.checked = appSettings.vibrateOn;
         setChecked('bell-type', appSettings.bellType);
         setChecked('bell-dur', appSettings.bellDuration);
+        els.kioskSection.classList.toggle('hidden', !Bridge.supportsPinning());
+        els.asKiosk.checked = appSettings.kioskMode;
         updateVolumeLabel();
         navigate('settings');
     });
@@ -572,10 +576,14 @@
             volume: readVolume(),
             vibrateOn: els.asVibrate.checked,
             bellType: checkedValue('bell-type', 1),
-            bellDuration: checkedValue('bell-dur', 1)
+            bellDuration: checkedValue('bell-dur', 1),
+            kioskMode: Bridge.supportsPinning() ? els.asKiosk.checked : appSettings.kioskMode
         });
         Settings.saveAppSettings(appSettings);
         applySoundSettings();
+        if (Bridge.supportsPinning() && appSettings.kioskMode !== Bridge.isPinned()) {
+            Bridge.setPinned(appSettings.kioskMode);
+        }
         // Editing the schedule is not the schedule ending: don't let the save itself dim the screen.
         lastScheduleActive = isScheduleActive();
         updateClock();
@@ -639,4 +647,6 @@
     renderPresets();
     restoreSession();
     scheduleClock();
+    // Kiosk mode: pin again on every launch (pinning doesn't survive a restart).
+    if (appSettings.kioskMode && Bridge.supportsPinning() && !Bridge.isPinned()) Bridge.setPinned(true);
 })();

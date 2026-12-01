@@ -85,6 +85,14 @@ class WebAppInterface(private val activity: MainActivity) {
         return if (vibrator.hasVibrator()) vibrator else null
     }
 
+    @JavascriptInterface
+    fun setPinned(on: Boolean) {
+        activity.runOnUiThread { activity.setPinned(on) }
+    }
+
+    @JavascriptInterface
+    fun isPinned(): Boolean = activity.isPinned()
+
     /** Ducks other apps (e.g. gym music) while a bell plays. */
     @JavascriptInterface
     fun requestAudioFocus(): Boolean {

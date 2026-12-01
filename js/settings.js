@@ -20,7 +20,8 @@ var Settings = (function () {
         volume: 80,
         vibrateOn: true,
         bellType: 1,
-        bellDuration: 1
+        bellDuration: 1,
+        kioskMode: false
     };
 
     function toInt(v, def, lo, hi) {
@@ -65,7 +66,8 @@ var Settings = (function () {
             volume: toInt(s.volume, d.volume, 0, 150),
             vibrateOn: toBool(s.vibrateOn, d.vibrateOn),
             bellType: toInt(s.bellType, d.bellType, 1, 7),
-            bellDuration: toInt(s.bellDuration, d.bellDuration, 1, 3)
+            bellDuration: toInt(s.bellDuration, d.bellDuration, 1, 3),
+            kioskMode: toBool(s.kioskMode, d.kioskMode)
         };
     }
 

@@ -1,6 +1,7 @@
 package com.bjjtimer.app
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -16,7 +17,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
-import android.widget.FrameLayout
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
@@ -27,6 +27,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -109,9 +110,33 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun exitApp() {
+        // While pinned, back must not close the app either (on older Android it would finish it).
+        if (isPinned()) {
+            Toast.makeText(this, "화면 고정 중에는 나갈 수 없어요. 설정에서 해제하세요.", Toast.LENGTH_SHORT).show()
+            return
+        }
         backCallback.isEnabled = false
         onBackPressedDispatcher.onBackPressed()
         backCallback.isEnabled = true
+    }
+
+    /** True while the app is pinned (screen pinning / lock task), i.e. Home and Recents are blocked. */
+    fun isPinned(): Boolean {
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        return am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+    }
+
+    /**
+     * Pins or unpins the app. Pinning asks the user to confirm with a system dialog; Android also
+     * offers its own unpin gesture (e.g. hold Back + Recents), which this can't prevent.
+     */
+    fun setPinned(on: Boolean) {
+        try {
+            if (on && !isPinned()) startLockTask()
+            else if (!on && isPinned()) stopLockTask()
+        } catch (_: Exception) {
+            // Not in the foreground or blocked by device policy: leave things as they are.
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")

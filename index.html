@@ -15,7 +15,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <!-- Loaded without blocking: a slow font server must never keep the timer from appearing. -->
     <link href="https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&display=swap" rel="stylesheet" crossorigin="anonymous" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="css/style.css?v=18">
+    <link rel="stylesheet" href="css/style.css?v=19">
 </head>
 <body>
     <div id="app">
@@ -167,6 +167,18 @@
                     <span>진동</span>
                     <label class="toggle"><input type="checkbox" id="as-vibrate" checked aria-label="진동"><span class="toggle-track"></span></label>
                 </div>
+                <div id="kiosk-section" class="hidden">
+                    <div class="form-divider"></div>
+                    <div class="form-section">화면 고정</div>
+                    <div class="form-row">
+                        <span>화면 고정 (키오스크)</span>
+                        <label class="toggle"><input type="checkbox" id="as-kiosk" aria-label="화면 고정"><span class="toggle-track"></span></label>
+                    </div>
+                    <p class="form-hint">
+                        켜면 홈·최근 앱 버튼으로 앱을 나갈 수 없습니다. 처음 켤 때 기기에서 고정 확인 창이 뜨면 확인을 누르세요.
+                        앱을 다시 켤 때마다 자동으로 고정되며, 해제는 여기서 끄면 됩니다.
+                    </p>
+                </div>
                 <div id="app-version" class="app-version"></div>
             </div>
         </div>
@@ -174,11 +186,11 @@
         <div id="toast" role="status" aria-live="polite"></div>
     </div>
 
-    <script src="js/settings.js?v=18"></script>
-    <script src="js/sound.js?v=18"></script>
-    <script src="js/bridge.js?v=18"></script>
-    <script src="js/timer.js?v=18"></script>
-    <script src="js/app.js?v=18"></script>
+    <script src="js/settings.js?v=19"></script>
+    <script src="js/sound.js?v=19"></script>
+    <script src="js/bridge.js?v=19"></script>
+    <script src="js/timer.js?v=19"></script>
+    <script src="js/app.js?v=19"></script>
     <script>
     if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('sw.js').catch(function () {});
