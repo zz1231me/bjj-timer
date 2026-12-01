@@ -63,6 +63,8 @@ var Bridge = (function () {
             } catch (e) {}
             return;
         }
+        // Browsers reject vibration until the page has been tapped once.
+        if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
         if (navigator.vibrate) {
             try { navigator.vibrate(pattern); } catch (e) {}
         }

@@ -1,5 +1,5 @@
 (function () {
-    var APP_VERSION = '1.1.0';
+    var APP_VERSION = '1.1.1';
     var CONFIRM_MS = 2500;
     var $ = function (id) { return document.getElementById(id); };
     var S = Timer.State;
@@ -243,8 +243,6 @@
     }
 
     // ── Timer ──
-    var resetArmed = false;
-    var resetArmTimer = null;
     var view = {};
 
     function setText(el, key, value) {
@@ -256,15 +254,9 @@
 
     function startTimer(preset) {
         Sound.unlock();
-        disarmReset();
         lastTickSec = -1;
         Timer.configure(preset);
         navigate('timer');
-    }
-
-    function disarmReset() {
-        resetArmed = false;
-        clearTimeout(resetArmTimer);
     }
 
     function updateTimerDisplay(status) {
@@ -313,15 +305,9 @@
             if (appSettings.vibrateOn) Bridge.vibrate(30);
         }
 
-        if (!active) disarmReset();
         setText(els.btnStart, 'start',
             status.state === S.IDLE ? '시작' : status.state === S.PAUSED ? '계속' : '정지');
-        setText(els.btnReset, 'reset',
-            status.state === S.IDLE ? '홈' : resetArmed ? '한 번 더' : '리셋');
-        if (view.armed !== resetArmed) {
-            view.armed = resetArmed;
-            els.btnReset.classList.toggle('armed', resetArmed);
-        }
+        setText(els.btnReset, 'reset', status.state === S.IDLE ? '홈' : '리셋');
     }
 
     Timer.on('update', updateTimerDisplay);
@@ -345,24 +331,11 @@
         else Timer.start();
     });
 
-    // While the clock is running, reset needs a second tap so a stray touch can't wipe the round.
     els.btnReset.addEventListener('click', function () {
-        var s = Timer.getState();
-        if (s === S.IDLE) {
+        if (Timer.getState() === S.IDLE) {
             navigate('dashboard');
             return;
         }
-        if ((s === S.RUNNING || s === S.RESTING) && !resetArmed) {
-            resetArmed = true;
-            clearTimeout(resetArmTimer);
-            resetArmTimer = setTimeout(function () {
-                resetArmed = false;
-                updateTimerDisplay(Timer.getStatus());
-            }, CONFIRM_MS);
-            updateTimerDisplay(Timer.getStatus());
-            return;
-        }
-        disarmReset();
         lastTickSec = -1;
         Timer.reset();
     });

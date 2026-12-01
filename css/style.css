@@ -303,12 +303,6 @@ button:focus-visible,
     transition: color 0.2s, border-color 0.2s, background 0.2s;
 }
 .btn-ctrl:active { background: var(--t4); }
-.btn-ctrl.armed {
-    color: var(--red);
-    border-color: var(--red);
-    background: rgba(239, 83, 80, 0.1);
-    letter-spacing: 0;
-}
 
 .btn-ctrl-primary {
     flex: 2; height: 56px;
