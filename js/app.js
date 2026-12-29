@@ -1,5 +1,5 @@
 (function () {
-    var APP_VERSION = '1.4.2';
+    var APP_VERSION = '1.4.3';
     var CONFIRM_MS = 2500;
     // The confirming tap must be a separate tap, not the second half of a double tap.
     var CONFIRM_MIN_MS = 400;
