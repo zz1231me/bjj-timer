@@ -1,5 +1,5 @@
 (function () {
-    var APP_VERSION = '1.4.4';
+    var APP_VERSION = '1.4.5';
     var CONFIRM_MS = 2500;
     // The confirming tap must be a separate tap, not the second half of a double tap.
     var CONFIRM_MIN_MS = 400;
@@ -71,7 +71,6 @@
         peName: $('pe-name'),
         peRoundDisplay: $('pe-round-display'),
         peRestDisplay: $('pe-rest-display'),
-        peWarningDisplay: $('pe-warning-display'),
         btnDeletePreset: $('btn-delete-preset'),
         btnSavePreset: $('btn-save-preset'),
         asEnabled: $('as-enabled'),
@@ -632,7 +631,6 @@
     function updateTimeDisplays() {
         els.peRoundDisplay.textContent = formatClock(editRoundSec);
         els.peRestDisplay.textContent = formatClock(editRestSec);
-        els.peWarningDisplay.textContent = editWarningSec > 0 ? editWarningSec + '초' : '끔';
     }
 
     function disarmDelete() {
@@ -662,6 +660,7 @@
             els.btnDeletePreset.classList.add('hidden');
         }
         updateTimeDisplays();
+        setChecked('pe-warning', editWarningSec);
         openForm('presetEdit');
     }
 
@@ -675,12 +674,13 @@
                 case 'rest':
                     editRestSec = Math.max(0, Math.min(5940, editRestSec + delta));
                     break;
-                case 'warning':
-                    editWarningSec = Math.max(0, Math.min(60, editWarningSec + delta));
-                    break;
             }
             updateTimeDisplays();
         });
+    });
+
+    document.querySelectorAll('input[name="pe-warning"]').forEach(function (radio) {
+        radio.addEventListener('change', function () { editWarningSec = checkedValue('pe-warning', 10); });
     });
 
     els.btnSavePreset.addEventListener('click', function () {

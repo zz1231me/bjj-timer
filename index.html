@@ -15,7 +15,7 @@
     <link rel="preload" href="fonts/Pretendard-SemiBold.subset.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/Pretendard-Bold.subset.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/Pretendard-ExtraBold.subset.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="css/style.css?v=24">
+    <link rel="stylesheet" href="css/style.css?v=25">
 </head>
 <body>
     <div id="app">
@@ -97,12 +97,13 @@
                                 <button class="stepper-btn ts-btn" type="button" data-ts="rest" data-delta="30" aria-label="휴식 30초 늘리기">+30</button>
                             </div>
                         </div>
-                        <div class="row">
-                            <span class="row-label">종료 경고</span>
-                            <div class="time-stepper">
-                                <button class="stepper-btn ts-btn" type="button" data-ts="warning" data-delta="-5" aria-label="종료 경고 5초 줄이기">&minus;5</button>
-                                <span id="pe-warning-display" class="ts-display">10초</span>
-                                <button class="stepper-btn ts-btn" type="button" data-ts="warning" data-delta="5" aria-label="종료 경고 5초 늘리기">+5</button>
+                        <div class="field">
+                            <span class="field-label">종료 경고</span>
+                            <div class="bell-selector segmented cols-4" role="radiogroup" aria-label="종료 경고">
+                                <label class="bell-opt"><input type="radio" name="pe-warning" value="0"><span>없음</span></label>
+                                <label class="bell-opt"><input type="radio" name="pe-warning" value="3"><span>3초</span></label>
+                                <label class="bell-opt"><input type="radio" name="pe-warning" value="5"><span>5초</span></label>
+                                <label class="bell-opt"><input type="radio" name="pe-warning" value="10" checked><span>10초</span></label>
                             </div>
                         </div>
                     </div>
@@ -212,11 +213,11 @@
         <div id="toast" role="status" aria-live="polite"></div>
     </div>
 
-    <script src="js/settings.js?v=24"></script>
-    <script src="js/sound.js?v=24"></script>
-    <script src="js/bridge.js?v=24"></script>
-    <script src="js/timer.js?v=24"></script>
-    <script src="js/app.js?v=24"></script>
+    <script src="js/settings.js?v=25"></script>
+    <script src="js/sound.js?v=25"></script>
+    <script src="js/bridge.js?v=25"></script>
+    <script src="js/timer.js?v=25"></script>
+    <script src="js/app.js?v=25"></script>
     <script>
     // A script failed to load (network dropped mid-update): try again instead of a dead screen.
     if (!window.BJJApp) setTimeout(function () { location.reload(); }, 5000);

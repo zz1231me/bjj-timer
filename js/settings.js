@@ -4,12 +4,13 @@ var Settings = (function () {
     var SESSION_KEY = 'bjj-session';
     var NAME_MAX = 20;
     var TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+    var WARNING_CHOICES = [0, 3, 5, 10];
     var idSeq = 0;
 
     var defaultPresets = [
         { id: 'p1', name: '기본 스파링', roundMin: 5, roundSec: 0, restMin: 1, restSec: 0, warningSec: 10 },
         { id: 'p2', name: '짧은 스파링', roundMin: 4, roundSec: 0, restMin: 2, restSec: 0, warningSec: 10 },
-        { id: 'p3', name: '롱 스파링', roundMin: 7, roundSec: 0, restMin: 1, restSec: 0, warningSec: 15 }
+        { id: 'p3', name: '롱 스파링', roundMin: 7, roundSec: 0, restMin: 1, restSec: 0, warningSec: 10 }
     ];
 
     var defaultAppSettings = {
@@ -28,6 +29,13 @@ var Settings = (function () {
         var n = parseInt(v, 10);
         if (isNaN(n)) n = def;
         return Math.max(lo, Math.min(hi, n));
+    }
+
+    // Presets saved by older versions may hold any value up to 60: use the closest choice.
+    function nearestWarning(sec) {
+        return WARNING_CHOICES.reduce(function (best, choice) {
+            return Math.abs(choice - sec) <= Math.abs(best - sec) ? choice : best;
+        });
     }
 
     function toBool(v, def) {
@@ -49,7 +57,7 @@ var Settings = (function () {
             roundSec: toInt(p.roundSec, 0, 0, 59),
             restMin: toInt(p.restMin, 1, 0, 99),
             restSec: toInt(p.restSec, 0, 0, 59),
-            warningSec: toInt(p.warningSec, 10, 0, 60)
+            warningSec: nearestWarning(toInt(p.warningSec, 10, 0, 60))
         };
         if (preset.roundMin === 0 && preset.roundSec === 0) preset.roundSec = 30;
         return preset;
