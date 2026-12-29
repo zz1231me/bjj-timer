@@ -1,5 +1,5 @@
 (function () {
-    var APP_VERSION = '1.4.5';
+    var APP_VERSION = '1.4.6';
     var CONFIRM_MS = 2500;
     // The confirming tap must be a separate tap, not the second half of a double tap.
     var CONFIRM_MIN_MS = 400;
@@ -85,6 +85,11 @@
         btnTestSound: $('btn-test-sound'),
         btnSaveAppSettings: $('btn-save-app-settings'),
         appVersion: $('app-version'),
+        popup: $('preset-popup'),
+        popupNum: $('popup-num'),
+        popupName: $('popup-name'),
+        popupTimes: $('popup-times'),
+        popupWarning: $('popup-warning'),
         toast: $('toast')
     };
 
@@ -103,6 +108,26 @@
         els.toast.classList.add('show');
         clearTimeout(toastTimer);
         toastTimer = setTimeout(function () { els.toast.classList.remove('show'); }, 2200);
+    }
+
+    // ── Preset popup ──
+    // Shown when a preset is picked by number key: the timer screen itself doesn't name it.
+    var POPUP_MS = 2200;
+    var popupTimer = null;
+
+    function hidePresetPopup() {
+        clearTimeout(popupTimer);
+        els.popup.classList.remove('show');
+    }
+
+    function showPresetPopup(number, p) {
+        els.popupNum.textContent = String(number);
+        els.popupName.textContent = p.name;
+        renderPresetTimes(els.popupTimes, p);
+        els.popupWarning.textContent = p.warningSec > 0 ? '종료 경고 ' + p.warningSec + '초' : '종료 경고 없음';
+        els.popup.classList.add('show');
+        clearTimeout(popupTimer);
+        popupTimer = setTimeout(hidePresetPopup, POPUP_MS);
     }
 
     // ── Navigation ──
@@ -134,6 +159,7 @@
         applyShellColor();
         // A notice about the screen just left ("press again to leave") is out of date.
         els.toast.classList.remove('show');
+        hidePresetPopup();
         lastScreenChangeAt = mono();
         if (name === 'timer') {
             Sound.startKeepAlive();
@@ -359,6 +385,20 @@
         return s + '초';
     }
 
+    // Two unbreakable parts: a long pair wraps between them, never inside a time.
+    function renderPresetTimes(el, p) {
+        var restMs = Settings.getRestMs(p);
+        el.textContent = '';
+        [
+            '스파링 ' + formatTagTime(Settings.getRoundMs(p)) + ' · ',
+            restMs > 0 ? '휴식 ' + formatTagTime(restMs) : '휴식 없음'
+        ].forEach(function (text) {
+            var part = document.createElement('span');
+            part.textContent = text;
+            el.appendChild(part);
+        });
+    }
+
     function renderPresets() {
         els.presetList.innerHTML = '';
         els.presetEmpty.classList.toggle('hidden', presets.length > 0);
@@ -383,16 +423,7 @@
 
             var times = document.createElement('div');
             times.className = 'preset-times';
-            var restMs = Settings.getRestMs(p);
-            // Two unbreakable parts: a long pair wraps between them, never inside a time.
-            [
-                '스파링 ' + formatTagTime(Settings.getRoundMs(p)) + ' · ',
-                restMs > 0 ? '휴식 ' + formatTagTime(restMs) : '휴식 없음'
-            ].forEach(function (text) {
-                var part = document.createElement('span');
-                part.textContent = text;
-                times.appendChild(part);
-            });
+            renderPresetTimes(times, p);
 
             info.appendChild(nm);
             info.appendChild(times);
@@ -603,6 +634,7 @@
         closeAfterRound = false;
         if (s === S.RUNNING || s === S.RESTING) Timer.pause();
         else {
+            hidePresetPopup();
             Timer.start();
             if (appSettings.soundOn && Bridge.isMuted()) showToast('기기 음량이 너무 작아요. 벨이 안 들릴 수 있어요');
         }
@@ -810,8 +842,47 @@
     });
 
     // ── Keyboard ──
-    // Space: start / pause / resume. 1-9: open that preset. Esc: back.
+    // Space: start / pause / resume. 1-9: open or switch to that preset. Esc: back.
     var escArmedAt = -Infinity;
+    var switchArmedAt = -Infinity;
+    var switchArmedNumber = 0;
+
+    function pickPreset(number) {
+        if (mono() - lastScreenChangeAt < GHOST_TAP_MS) return;
+        escArmedAt = -Infinity;
+        if (isTimerActive()) {
+            showToast('일시정지한 뒤 바꿀 수 있어요');
+            return;
+        }
+        var preset = presets[number - 1];
+        if (!preset) {
+            showToast(number + '번 프리셋이 없어요');
+            return;
+        }
+        if (Timer.getState() === S.PAUSED) {
+            // Switching drops the time left in this round: ask for the same key once more.
+            var sinceArmed = switchArmedNumber === number ? mono() - switchArmedAt : Infinity;
+            if (sinceArmed < CONFIRM_MIN_MS) return;
+            if (sinceArmed >= CONFIRM_MS) {
+                switchArmedNumber = number;
+                switchArmedAt = mono();
+                showToast('한 번 더 누르면 ' + number + '번으로 바꿔요');
+                return;
+            }
+        }
+        switchArmedAt = -Infinity;
+        els.toast.classList.remove('show');
+        if (currentScreen === 'dashboard') {
+            startTimer(preset);
+        } else {
+            lastTickSec = -1;
+            timerPreset = preset;
+            closeAfterRound = false;
+            Timer.configure(preset);
+            saveSession();
+        }
+        showPresetPopup(number, preset);
+    }
 
     function escape() {
         if (currentScreen === 'dashboard' || mono() - lastScreenChangeAt < GHOST_TAP_MS) return;
@@ -846,10 +917,10 @@
         } else if (currentScreen === 'timer' && isSpace(e)) {
             // Always start / pause, even when another button has the focus.
             e.preventDefault();
+            switchArmedAt = -Infinity;
             if (!e.repeat) els.btnStart.click();
-        } else if (currentScreen === 'dashboard' && !e.repeat && /^[1-9]$/.test(e.key)) {
-            var preset = presets[Number(e.key) - 1];
-            if (preset && mono() - lastScreenChangeAt >= GHOST_TAP_MS) startTimer(preset);
+        } else if ((currentScreen === 'dashboard' || currentScreen === 'timer') && !e.repeat && /^[1-9]$/.test(e.key)) {
+            pickPreset(Number(e.key));
         }
     }, true);
 

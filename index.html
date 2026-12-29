@@ -15,7 +15,7 @@
     <link rel="preload" href="fonts/Pretendard-SemiBold.subset.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/Pretendard-Bold.subset.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/Pretendard-ExtraBold.subset.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="css/style.css?v=25">
+    <link rel="stylesheet" href="css/style.css?v=26">
 </head>
 <body>
     <div id="app">
@@ -199,7 +199,7 @@
                     <div id="keyboard-help">
                         <h3 class="card-title">키보드</h3>
                         <div class="card">
-                            <div class="row"><span class="row-label">숫자 1~9</span><span class="key">프리셋 열기</span></div>
+                            <div class="row"><span class="row-label">숫자 1~9</span><span class="key">프리셋 열기 · 바꾸기</span></div>
                             <div class="row"><span class="row-label">스페이스바</span><span class="key">시작 · 일시정지 · 계속</span></div>
                             <div class="row"><span class="row-label">ESC</span><span class="key">뒤로 가기</span></div>
                         </div>
@@ -210,14 +210,24 @@
             <div class="sheet-footer"><button id="btn-save-app-settings" class="btn-primary" type="button">저장하기</button></div>
         </div>
 
+        <!-- 숫자 키로 고른 프리셋을 잠깐 보여 주는 창 -->
+        <div id="preset-popup" role="status" aria-live="polite">
+            <div id="popup-num" class="preset-icon"></div>
+            <div class="popup-info">
+                <div id="popup-name"></div>
+                <div id="popup-times" class="preset-times"></div>
+                <div id="popup-warning"></div>
+            </div>
+        </div>
+
         <div id="toast" role="status" aria-live="polite"></div>
     </div>
 
-    <script src="js/settings.js?v=25"></script>
-    <script src="js/sound.js?v=25"></script>
-    <script src="js/bridge.js?v=25"></script>
-    <script src="js/timer.js?v=25"></script>
-    <script src="js/app.js?v=25"></script>
+    <script src="js/settings.js?v=26"></script>
+    <script src="js/sound.js?v=26"></script>
+    <script src="js/bridge.js?v=26"></script>
+    <script src="js/timer.js?v=26"></script>
+    <script src="js/app.js?v=26"></script>
     <script>
     // A script failed to load (network dropped mid-update): try again instead of a dead screen.
     if (!window.BJJApp) setTimeout(function () { location.reload(); }, 5000);

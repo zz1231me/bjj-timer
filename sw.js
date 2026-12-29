@@ -3,7 +3,7 @@
 // asks for by "?v=N". So a cached page always finds its own files and releases can't mix.
 // On every release bump VERSION here and every "?v=" in index.html together.
 // Anything else on the site (e.g. the APK download) is left to the browser.
-var VERSION = '25';
+var VERSION = '26';
 var CACHE_NAME = 'bjj-timer-r' + VERSION;
 // Fonts live in their own cache that app updates don't wipe, so they never have to be re-downloaded.
 var FONT_CACHE = 'bjj-fonts-v2';
