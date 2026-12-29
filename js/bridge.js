@@ -36,6 +36,11 @@ var Bridge = (function () {
         });
     }
 
+    // The browser may refuse the wake lock or take it back (e.g. low battery): keep asking.
+    function retryWakeLock() {
+        if (wantWakeLock && document.visibilityState === 'visible') requestWebWakeLock();
+    }
+
     function releaseWebWakeLock() {
         if (wakeLockSentinel) {
             var s = wakeLockSentinel;
@@ -85,6 +90,18 @@ var Bridge = (function () {
         try { return !!window.AndroidBridge.isPinned(); } catch (e) { return false; }
     }
 
+    // Colour behind the page (camera-notch strip). Older app builds stay black.
+    function setDarkShell(dark) {
+        if (!isAndroidWebView() || typeof window.AndroidBridge.setDarkShell !== 'function') return;
+        try { window.AndroidBridge.setDarkShell(!!dark); } catch (e) {}
+    }
+
+    // Media volume too low to hear a bell. Older app builds and browsers can't tell, so they report false.
+    function isMuted() {
+        if (!isAndroidWebView() || typeof window.AndroidBridge.isMuted !== 'function') return false;
+        try { return !!window.AndroidBridge.isMuted(); } catch (e) { return false; }
+    }
+
     function requestAudioFocus() {
         if (isAndroidWebView()) {
             try { return window.AndroidBridge.requestAudioFocus(); } catch (e) {}
@@ -101,11 +118,14 @@ var Bridge = (function () {
     return {
         isAndroidWebView: isAndroidWebView,
         keepScreenOn: keepScreenOn,
+        retryWakeLock: retryWakeLock,
         screenOff: screenOff,
         vibrate: vibrate,
         supportsPinning: supportsPinning,
         setPinned: setPinned,
         isPinned: isPinned,
+        isMuted: isMuted,
+        setDarkShell: setDarkShell,
         requestAudioFocus: requestAudioFocus,
         abandonAudioFocus: abandonAudioFocus
     };

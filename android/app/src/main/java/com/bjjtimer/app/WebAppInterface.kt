@@ -93,6 +93,17 @@ class WebAppInterface(private val activity: MainActivity) {
     @JavascriptInterface
     fun isPinned(): Boolean = activity.isPinned()
 
+    @JavascriptInterface
+    fun setDarkShell(dark: Boolean) {
+        activity.runOnUiThread { activity.setDarkShell(dark) }
+    }
+
+    /** True when the media volume (which bells play at) is at most 10%, too low to hear in a gym. */
+    @JavascriptInterface
+    fun isMuted(): Boolean =
+        audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) * 10 <=
+            audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+
     /** Ducks other apps (e.g. gym music) while a bell plays. */
     @JavascriptInterface
     fun requestAudioFocus(): Boolean {

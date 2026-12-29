@@ -63,7 +63,7 @@ var Settings = (function () {
             scheduleStart: TIME_RE.test(s.scheduleStart) ? s.scheduleStart : d.scheduleStart,
             scheduleEnd: TIME_RE.test(s.scheduleEnd) ? s.scheduleEnd : d.scheduleEnd,
             soundOn: toBool(s.soundOn, d.soundOn),
-            volume: toInt(s.volume, d.volume, 0, 150),
+            volume: toInt(s.volume, d.volume, 0, 100),
             vibrateOn: toBool(s.vibrateOn, d.vibrateOn),
             bellType: toInt(s.bellType, d.bellType, 1, 7),
             bellDuration: toInt(s.bellDuration, d.bellDuration, 1, 3),

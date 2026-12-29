@@ -4,6 +4,10 @@ var Sound = (function () {
     var bellDuration = 1;
 
     function getCtx() {
+        if (ctx && ctx.state === 'closed') {
+            ctx = null;
+            bellOut = null;
+        }
         if (!ctx) {
             var AC = window.AudioContext || window.webkitAudioContext;
             if (!AC) return null;
@@ -16,11 +20,46 @@ var Sound = (function () {
         return ctx;
     }
 
+    // Bells go through a soft limiter: it lifts the quieter waveforms and rounds off peaks, so
+    // 100% is as loud as the device can play without harsh clipping.
+    var LIMITER_DRIVE = 1.5;
+    var bellOut = null;
+
+    function getBellOut(c) {
+        if (bellOut) return bellOut;
+        var n = 1025;
+        var curve = new Float32Array(n);
+        for (var i = 0; i < n; i++) {
+            var x = (i / (n - 1)) * 2 - 1;
+            curve[i] = Math.tanh(LIMITER_DRIVE * x) / Math.tanh(LIMITER_DRIVE);
+        }
+        bellOut = c.createWaveShaper();
+        bellOut.curve = curve;
+        bellOut.connect(c.destination);
+        return bellOut;
+    }
+
     // Swallows audio errors so a sound problem can never break the timer loop.
     function safely(fn) {
         try {
             if (getCtx()) fn();
         } catch (e) {}
+    }
+
+    // Runs fn now, or as soon as a suspended output wakes up. While the browser still blocks audio
+    // (no tap yet) old sounds are dropped, so they don't all ring at once on the first tap.
+    var LATE_SOUND_MS = 1000;
+
+    function whenRunning(fn) {
+        safely(function () {
+            if (ctx.state === 'running' || !ctx.resume) return fn();
+            var askedAt = Date.now();
+            var p = ctx.resume();
+            if (!p || !p.then) return fn();
+            p.then(function () {
+                if (Math.abs(Date.now() - askedAt) < LATE_SOUND_MS) safely(fn);
+            }).catch(function () {});
+        });
     }
 
     function unlock() {
@@ -35,7 +74,7 @@ var Sound = (function () {
 
     function setVolume(v) {
         v = Number(v);
-        volumeLevel = isNaN(v) ? 1 : Math.max(0, Math.min(1.5, v / 100));
+        volumeLevel = isNaN(v) ? 1 : Math.max(0, Math.min(1, v / 100));
     }
 
     function setBellDuration(sec) {
@@ -55,7 +94,7 @@ var Sound = (function () {
         g.gain.setValueAtTime(vol, t + duration - 0.04);
         g.gain.linearRampToValueAtTime(0, t + duration);
         osc.connect(g);
-        g.connect(c.destination);
+        g.connect(getBellOut(c));
         osc.start(t);
         osc.stop(t + duration + 0.01);
     }
@@ -98,15 +137,15 @@ var Sound = (function () {
         var g2 = c.createGain();
         g2.gain.setValueAtTime(vol * 0.5, t);
         g2.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.6);
-        osc1.connect(g1); g1.connect(c.destination);
-        osc2.connect(g2); g2.connect(c.destination);
+        osc1.connect(g1); g1.connect(getBellOut(c));
+        osc2.connect(g2); g2.connect(getBellOut(c));
         osc1.start(t); osc1.stop(t + dur + 0.1);
         osc2.start(t); osc2.stop(t + dur * 0.7);
     }
 
-    // Type 5: 삐── (1000Hz square long)
+    // Type 5: 높은 삐 (1600Hz square)
     function type5(dur) {
-        makeTone(1000, 'square', dur, volumeLevel);
+        makeTone(1600, 'square', dur, volumeLevel);
     }
 
     // Type 6: 삐삐빅 (pattern)
@@ -143,7 +182,13 @@ var Sound = (function () {
         var fn = fns[type] || fns[1];
         if (volumeLevel <= 0) return;
         Bridge.requestAudioFocus();
-        safely(function () { fn(bellDuration); });
+        var volume = volumeLevel;
+        var duration = bellDuration;
+        whenRunning(function () {
+            var current = volumeLevel;
+            volumeLevel = volume;
+            try { fn(duration); } finally { volumeLevel = current; }
+        });
         clearTimeout(focusTimerId);
         focusTimerId = setTimeout(Bridge.abandonAudioFocus, bellDuration * 1000 + 1500);
     }
@@ -165,7 +210,7 @@ var Sound = (function () {
 
     function playCountTick() {
         if (volumeLevel <= 0) return;
-        safely(function () {
+        whenRunning(function () {
             var c = getCtx();
             var now = c.currentTime;
             var osc = c.createOscillator();
@@ -187,7 +232,7 @@ var Sound = (function () {
     function startKeepAlive() {
         if (keepAliveId) return;
         keepAliveId = setInterval(function () {
-            safely(function () {
+            whenRunning(function () {
                 var c = getCtx();
                 var osc = c.createOscillator();
                 var g = c.createGain();

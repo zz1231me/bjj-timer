@@ -35,6 +35,14 @@ var Timer = (function () {
         if (hasPerf) clockOffset = Date.now() - performance.now();
     }
 
+    // Going hidden switches from the monotonic to the wall clock. If the wall clock was corrected
+    // meanwhile, move the running period along with it so the time left stays the same.
+    function onVisibilityChange() {
+        var before = clockOffset;
+        resyncClock();
+        if (document.visibilityState === 'hidden') phaseEnd += clockOffset - before;
+    }
+
     function clock() {
         if (!hasPerf) return Date.now();
         if (hasDoc && document.visibilityState === 'hidden') {
@@ -44,7 +52,7 @@ var Timer = (function () {
         return performance.now() + clockOffset;
     }
 
-    if (hasDoc) document.addEventListener('visibilitychange', resyncClock);
+    if (hasDoc) document.addEventListener('visibilitychange', onVisibilityChange);
 
     function on(event, fn) {
         (listeners[event] = listeners[event] || []).push(fn);
@@ -93,6 +101,8 @@ var Timer = (function () {
 
     // Anchors every transition to the scheduled end time, so missed ticks never cause drift.
     function settle(now) {
+        // The wall clock went back while hidden: never show more than a full period.
+        if (phaseEnd - now > totalMs) phaseEnd = now + totalMs;
         var guard = 0;
         while (now >= phaseEnd && guard++ < 10000) {
             if (!endFired) {
@@ -192,7 +202,7 @@ var Timer = (function () {
             state: state,
             phase: phase,
             remainingMs: remainingMs,
-            phaseEnd: phaseEnd,
+            phaseEnd: phaseEnd - clock() + Date.now(),
             endFired: endFired,
             pendingStartBell: pendingStartBell
         };
@@ -212,7 +222,7 @@ var Timer = (function () {
         phase = s.phase;
         totalMs = durationOf(phase);
         remainingMs = Math.max(0, Math.min(totalMs, s.remainingMs));
-        phaseEnd = s.phaseEnd;
+        phaseEnd = s.phaseEnd - Date.now() + clock();
         endFired = !!s.endFired;
         pendingStartBell = !!s.pendingStartBell;
         if (state === State.PAUSED && remainingMs <= 0) {
@@ -220,6 +230,8 @@ var Timer = (function () {
             return false;
         }
         if (isActive()) {
+            // The device clock went back since the snapshot: go by the time that was left.
+            if (phaseEnd - clock() > totalMs) phaseEnd = clock() + remainingMs;
             startLoop();
             update();
         } else {

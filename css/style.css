@@ -1,33 +1,60 @@
 *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
 
+/* Pretendard, served from this site so it works offline (SIL OFL, see fonts/LICENSE.txt).
+   Unmodified official subset files; swap: text shows at once, never waiting for the font. */
+@font-face {
+    font-family: 'Pretendard'; font-weight: 500; font-display: swap;
+    src: url('../fonts/Pretendard-Medium.subset.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'Pretendard'; font-weight: 600; font-display: swap;
+    src: url('../fonts/Pretendard-SemiBold.subset.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'Pretendard'; font-weight: 700; font-display: swap;
+    src: url('../fonts/Pretendard-Bold.subset.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'Pretendard'; font-weight: 800; font-display: swap;
+    src: url('../fonts/Pretendard-ExtraBold.subset.woff2') format('woff2');
+}
+
 :root {
+    /* Light screens (dashboard, preset edit, settings) */
+    --page: #f2f4f6;
+    --surface: #fff;
+    --fill: #f2f4f6;
+    --fill-press: #e5e8eb;
+    --text: #191f28;
+    --text-2: #4e5968;
+    --text-3: #5f6a78;
+    --accent: #2272eb;
+    --accent-press: #1957c2;
+    --accent-soft: #e8f3ff;
+    --danger: #d21f30;
+    --danger-soft: #ffeeee;
+
+    /* Timer screen (dark) */
     --bg: #000;
-    --card: #111;
-    --card-hover: #181818;
-    --border: #1e1e1e;
-    --yellow: #FFD600;
-    --yellow-dim: #C8A800;
-    --yellow-bg: rgba(255, 214, 0, 0.08);
     --blue: #42A5F5;
-    --blue-bg: #040e1a;
-    --red: #EF5350;
+    --blue-bg: #0b3560;
     --red-bar: #e53935;
-    --red-bg: #120404;
-    --white: #f5f5f5;
+    --red-bg: #2a0808;
     --t1: #bbb;
-    --t2: #777;
-    --t3: #444;
+    --t2: #9a9a9a;
     --t4: #222;
     --t5: #111;
     --radius: 12px;
+    /* Height of everything on the timer screen except the digits (for browsers without cqh). */
+    --chrome: 240px;
 }
 
 html, body {
     height: 100%;
     overflow: hidden;
-    font-family: 'Nanum Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
-    background: var(--bg);
-    color: var(--white);
+    font-family: Pretendard, -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--page);
+    color: var(--text);
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
@@ -38,12 +65,10 @@ html, body {
     overscroll-behavior: none;
 }
 
-button { touch-action: manipulation; }
+button, input { font-family: inherit; }
+button { touch-action: manipulation; border: none; cursor: pointer; }
 button:focus-visible,
-[role="button"]:focus-visible {
-    outline: 2px solid var(--yellow);
-    outline-offset: 2px;
-}
+[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* top/right/bottom/left as well as inset: older Android WebViews don't know inset. */
 #app { position: fixed; top: 0; right: 0; bottom: 0; left: 0; }
@@ -55,155 +80,99 @@ button:focus-visible,
 .hidden { display: none !important; }
 
 /* ═══════════════════════════════════════
+   LIGHT SCREENS: shared parts
+   ═══════════════════════════════════════ */
+.light { background: var(--page); }
+.page { width: 100%; max-width: 640px; margin: 0 auto; padding: 0 20px; }
+
+.btn-icon {
+    width: 48px; height: 48px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: none; color: var(--text-2); border-radius: 14px;
+}
+.btn-icon:active { background: var(--fill-press); }
+
+.btn-primary {
+    display: block; width: 100%; max-width: 600px; height: 56px; margin: 0 auto;
+    font-size: 1.06rem; font-weight: 600;
+    background: var(--accent); color: #fff; border-radius: 16px;
+    transition: background 0.15s, transform 0.15s;
+}
+.btn-primary:active { background: var(--accent-press); transform: scale(0.98); }
+
+.card {
+    background: var(--surface); border-radius: 20px;
+    padding: 8px 0; margin-bottom: 12px;
+}
+.card-title { font-size: 1.06rem; font-weight: 700; padding: 24px 4px 12px; }
+.hint {
+    padding: 0 4px 8px;
+    font-size: 0.84rem; line-height: 1.6; color: var(--text-3);
+    word-break: keep-all;
+}
+
+/* ═══════════════════════════════════════
    DASHBOARD
    ═══════════════════════════════════════ */
 #screen-dashboard {
-    padding: 0 20px 88px;
+    padding-bottom: 116px;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
 }
 
 .dash-header {
-    text-align: center;
-    padding: 44px 0 24px;
+    display: flex; align-items: flex-start; justify-content: space-between;
+    padding: 28px 0 0 4px; margin-right: -8px;
 }
-
-#dash-date {
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: var(--t2);
-    letter-spacing: 0.18em;
-    margin-bottom: 2px;
-}
-
+#dash-date { font-size: 0.94rem; font-weight: 500; color: var(--text-3); }
 #dash-time {
-    font-size: 3.4rem;
-    font-weight: 800;
-    color: var(--yellow);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.15;
-    letter-spacing: -0.02em;
+    font-size: 2.7rem; font-weight: 700; line-height: 1.25;
+    letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
 }
 
 #schedule-badge {
-    text-align: center;
-    font-size: 0.7rem;
-    font-weight: 700;
-    color: var(--yellow-dim);
-    background: var(--yellow-bg);
-    border: 1px solid rgba(255, 214, 0, 0.12);
-    border-radius: 100px;
-    padding: 5px 16px;
-    margin: 0 auto 8px;
-    width: fit-content;
+    display: inline-block; margin: 10px 0 0 4px; padding: 6px 12px;
+    font-size: 0.84rem; font-weight: 600;
+    color: var(--accent-press); background: var(--accent-soft); border-radius: 10px;
 }
 
-.dash-label {
-    font-size: 0.65rem;
-    font-weight: 800;
-    color: var(--t3);
-    letter-spacing: 0.25em;
-    padding: 24px 0 12px;
-}
+.dash-title { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.01em; padding: 36px 4px 16px; }
 
-/* ── Preset Cards ── */
-#preset-list { display: flex; flex-direction: column; gap: 12px; }
-
+#preset-list > * + * { margin-top: 12px; }
 .preset-card {
-    display: flex;
-    align-items: center;
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 0 16px 0 0;
-    min-height: 80px;
-    cursor: pointer;
-    transition: background 0.12s, border-color 0.12s;
-    overflow: hidden;
-}
-.preset-card:active { background: var(--card-hover); border-color: var(--t3); }
-
-.preset-accent {
-    width: 5px;
-    align-self: stretch;
-    background: var(--yellow);
-    border-radius: 0 2px 2px 0;
-    flex-shrink: 0;
-    margin-right: 18px;
-}
-
-.preset-info {
-    flex: 1; min-width: 0;
     display: flex; align-items: center;
-    gap: 14px;
+    min-height: 88px; padding: 16px 8px 16px 20px;
+    background: var(--surface); border-radius: 20px;
+    cursor: pointer; transition: background 0.15s, transform 0.15s;
 }
-.preset-name {
-    flex: 0 1 auto; min-width: 0;
-    font-size: 1.2rem; font-weight: 800; color: var(--white);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
+.preset-card:active { background: #f9fafb; transform: scale(0.98); }
 
-.preset-times {
-    display: flex; align-items: center; gap: 8px;
-    margin-left: auto; flex-shrink: 0;
-}
-
-.preset-time {
-    font-size: 1.05rem; font-weight: 800;
-    white-space: nowrap;
-}
-.preset-time-round { color: var(--yellow); }
-.preset-time-sep { color: var(--t3); font-size: 0.85rem; }
-.preset-time-rest { color: var(--blue); }
-
-.preset-edit-btn {
-    width: 48px; height: 48px;
+.preset-icon {
+    width: 48px; height: 48px; flex-shrink: 0; margin-right: 16px;
     display: flex; align-items: center; justify-content: center;
-    color: var(--t2); background: none; border: none;
-    cursor: pointer; flex-shrink: 0; border-radius: 8px;
-    margin-left: 6px;
+    background: var(--accent-soft); color: var(--accent); border-radius: 16px;
 }
-.preset-edit-btn:active { background: var(--t5); }
+.preset-info { flex: 1; min-width: 0; }
+.preset-name {
+    font-size: 1.12rem; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.preset-times { margin-top: 3px; font-size: 0.94rem; font-weight: 500; color: var(--text-3); }
+.preset-times span { display: inline-block; white-space: pre; }
+.preset-edit-btn { color: var(--text-3); }
 
 .preset-empty {
-    padding: 40px 12px;
-    text-align: center;
-    font-size: 0.88rem; font-weight: 700; line-height: 1.7;
-    color: var(--t2);
-    border: 1px dashed var(--t4);
-    border-radius: var(--radius);
+    padding: 44px 16px; text-align: center;
+    font-size: 0.97rem; line-height: 1.7; color: var(--text-3);
+    background: var(--surface); border-radius: 20px;
 }
-.preset-empty b { color: var(--yellow); }
 
-/* ── Dashboard Bottom ── */
-.dash-bottom {
+.bottom-bar {
     position: fixed; bottom: 0; left: 0; right: 0;
-    display: flex; gap: 10px; padding: 36px 20px 24px;
-    background: linear-gradient(transparent 0%, var(--bg) 40%);
-    align-items: center;
+    padding: 32px 20px 20px;
+    background: linear-gradient(rgba(242, 244, 246, 0), var(--page) 36%);
 }
-
-.btn-add {
-    flex: 1; height: 52px;
-    font-family: inherit; font-size: 0.88rem; font-weight: 800;
-    background: transparent; color: var(--yellow);
-    border: 2px solid var(--yellow); border-radius: var(--radius);
-    cursor: pointer; letter-spacing: 0.04em;
-}
-.btn-add:active { background: var(--yellow-bg); }
-
-.btn-settings-icon {
-    width: 52px; height: 52px;
-    border-radius: var(--radius);
-    background: var(--card); border: 1px solid var(--border);
-    color: var(--t2);
-    display: flex; align-items: center; justify-content: center;
-    cursor: pointer; flex-shrink: 0;
-}
-.btn-settings-icon:active { background: var(--t5); }
 
 /* ═══════════════════════════════════════
    TIMER
@@ -212,6 +181,21 @@ button:focus-visible,
     background: var(--bg);
     transition: background 0.6s ease;
 }
+
+/* Says in words what the colours say, readable from across the mat. */
+#timer-status {
+    padding: 14px 16px 0;
+    text-align: center;
+    font-size: 32px;
+    font-size: clamp(26px, 6vmin, 60px);
+    font-weight: 800; line-height: 1.2;
+    color: var(--t1);
+}
+#screen-timer[data-state="running"] #timer-status,
+#screen-timer[data-state="warning"] #timer-status,
+#screen-timer[data-state="paused"][data-phase="round"] #timer-status { color: #ff8a80; }
+#screen-timer[data-state="resting"] #timer-status,
+#screen-timer[data-state="paused"][data-phase="rest"] #timer-status { color: #90caf9; }
 
 #timer-body {
     flex: 1;
@@ -244,29 +228,31 @@ button:focus-visible,
 
 #cd-min-line { display: none; }
 #cd-min-line .unit { font-size: 0.5em; }
+/* Minutes change rarely: natural digit widths keep "10m" optically centred. */
+#cd-min-num { font-variant-numeric: proportional-nums; }
 
 /*
  * Sizes follow the digit count, not the timer state, so pausing never changes the size.
  * Each size is declared three times, newest last; a browser keeps the last one it understands:
- * plain vw (very old WebViews), vw capped in px, then vw capped by the free height (cqh) so
+ * plain vw (very old WebViews), vw capped by the estimated free height, then by the real one (cqh) so
  * the digits can't be clipped on tablets, desktops or landscape screens.
  */
 #cd-sec-line {
-    font-size: 80vw;
-    font-size: min(80vw, 480px);
-    font-size: min(80vw, 92cqh);
+    font-size: 72vw;
+    font-size: min(72vw, calc((100vh - var(--chrome)) * 0.92));
+    font-size: min(72vw, 92cqh);
 }
 
 #countdown.single-digit #cd-sec-line {
     font-size: 105vw;
-    font-size: min(105vw, 620px);
+    font-size: min(105vw, calc((100vh - var(--chrome)) * 0.92));
     font-size: min(105vw, 92cqh);
 }
 
 #countdown.two-line #cd-min-line {
     display: block;
     font-size: 72vw;
-    font-size: min(72vw, 420px);
+    font-size: min(72vw, calc((100vh - var(--chrome)) * 0.52));
     font-size: min(72vw, 52cqh);
     margin-bottom: 6px;
     margin-bottom: min(1vw, 6px);
@@ -274,15 +260,60 @@ button:focus-visible,
 
 #countdown.two-line #cd-sec-line {
     font-size: 52vw;
-    font-size: min(52vw, 300px);
+    font-size: min(52vw, calc((100vh - var(--chrome)) * 0.37));
     font-size: min(52vw, 37cqh);
 }
 
 /* 10 minutes or more: "10m" at 72vw is wider than the screen. */
 #countdown.two-line.wide-min #cd-min-line {
-    font-size: 54vw;
-    font-size: min(54vw, 315px);
-    font-size: min(54vw, 52cqh);
+    font-size: 52vw;
+    font-size: min(52vw, calc((100vh - var(--chrome)) * 0.52));
+    font-size: min(52vw, 52cqh);
+}
+
+/* Landscape: minutes and seconds side by side, so both can use the full height. */
+@media (min-aspect-ratio: 3/2) {
+    #countdown.two-line { flex-direction: row; align-items: baseline; }
+    #countdown.two-line #cd-min-line,
+    #countdown.two-line.wide-min #cd-min-line,
+    #countdown.two-line #cd-sec-line {
+        margin: 0;
+        font-size: 24vw;
+        font-size: min(24vw, calc((100vh - var(--chrome)) * 0.92));
+        font-size: min(24vw, 92cqh);
+    }
+    #countdown.two-line #cd-sec-line { margin-left: 3vw; }
+    /* One minute digit leaves room for larger ones. */
+    #countdown.two-line:not(.wide-min) #cd-min-line,
+    #countdown.two-line:not(.wide-min) #cd-sec-line {
+        font-size: 24vw;
+        font-size: min(32vw, calc((100vh - var(--chrome)) * 0.92));
+        font-size: min(32vw, 92cqh);
+    }
+}
+
+/* Very old WebViews without min(): size by height wherever height is the tighter limit. */
+@supports not (font-size: min(1px, 2px)) {
+    @media (min-aspect-ratio: 11/20) {
+        #countdown.two-line:not(.x) #cd-min-line { font-size: calc((100vh - var(--chrome)) * 0.5); }
+        #countdown.two-line:not(.x) #cd-sec-line { font-size: calc((100vh - var(--chrome)) * 0.36); }
+        #countdown.two-line.wide-min #cd-min-line { font-size: 48vw; }
+    }
+    @media (min-aspect-ratio: 1/1) {
+        #cd-sec-line,
+        #countdown.single-digit #cd-sec-line { font-size: calc((100vh - var(--chrome)) * 0.9); }
+        #countdown.two-line.wide-min #cd-min-line { font-size: calc((100vh - var(--chrome)) * 0.5); }
+    }
+    @media (min-aspect-ratio: 3/2) {
+        #countdown.two-line:not(.x) #cd-min-line,
+        #countdown.two-line.wide-min #cd-min-line,
+        #countdown.two-line:not(.x) #cd-sec-line { font-size: 22vw; }
+    }
+    @media (min-aspect-ratio: 3/2) and (max-height: 520px) {
+        #countdown.two-line:not(.x) #cd-min-line,
+        #countdown.two-line.wide-min #cd-min-line,
+        #countdown.two-line:not(.x) #cd-sec-line { font-size: calc((100vh - var(--chrome)) * 0.9); }
+    }
 }
 
 /* ── Timer Bars (top + bottom) ── */
@@ -294,7 +325,7 @@ button:focus-visible,
 
 .bar-fill {
     height: 100%; width: 100%;
-    background: var(--yellow);
+    background: #6b7684;
     transform-origin: left center;
     transition: transform 0.15s linear, background-color 0.5s;
 }
@@ -304,32 +335,32 @@ button:focus-visible,
 #timer-bar-labels {
     display: flex; justify-content: space-between;
     margin-top: 8px; padding: 0 24px;
-    font-size: 0.75rem; font-weight: 700;
-    color: var(--t2); font-variant-numeric: tabular-nums;
+    font-size: 1rem; font-weight: 700;
+    color: var(--t1); font-variant-numeric: tabular-nums;
 }
 
 /* ── Timer Controls ── */
 #timer-controls {
-    display: flex; gap: 12px;
+    display: flex;
     padding: 0 24px 28px;
 }
 
 .btn-ctrl {
     flex: 1; height: 56px;
     font-family: inherit; font-size: 1rem; font-weight: 800;
-    background: var(--t5); color: var(--t1);
-    border: 1px solid var(--t4);
+    background: transparent; color: #fff;
+    border: 2px solid rgba(255, 255, 255, 0.5);
     border-radius: var(--radius);
     cursor: pointer; letter-spacing: 0.08em;
     transition: color 0.2s, border-color 0.2s, background 0.2s;
 }
-.btn-ctrl:active { background: var(--t4); }
+.btn-ctrl:active { background: rgba(255, 255, 255, 0.14); }
 
 .btn-ctrl-primary {
     flex: 2; height: 56px;
     font-family: inherit; font-size: 1.1rem; font-weight: 800;
-    background: var(--yellow); color: var(--bg);
-    border: 1px solid var(--yellow); border-radius: var(--radius);
+    background: var(--accent); color: #fff;
+    border: 2px solid var(--accent); border-radius: var(--radius);
     cursor: pointer; letter-spacing: 0.08em;
     transition: background 0.4s, color 0.4s, border-color 0.4s;
 }
@@ -347,22 +378,23 @@ button:focus-visible,
 #screen-timer[data-state="resting"] .bar-fill,
 #screen-timer[data-state="paused"][data-phase="rest"] .bar-fill { background: var(--blue); }
 
-/* While the clock runs the stop button stays dark so it doesn't distract during sparring. */
+/* While the clock runs: reset is outline only, stop is outlined and filled. Translucent white, so
+   both stay visible on the red, blue and black backgrounds without competing with the digits. */
 #screen-timer[data-state="running"] .btn-ctrl-primary,
 #screen-timer[data-state="warning"] .btn-ctrl-primary,
 #screen-timer[data-state="resting"] .btn-ctrl-primary {
-    background: var(--t5); color: var(--t1); border-color: var(--t4);
+    background: rgba(255, 255, 255, 0.2); color: #fff; border-color: rgba(255, 255, 255, 0.6);
 }
 
 #screen-timer[data-state="paused"] #countdown { animation: blink 1.2s ease-in-out infinite; }
 
 @keyframes pulse-active {
     0%, 100% { background: var(--red-bg); }
-    50% { background: var(--bg); }
+    50% { background: #160404; }
 }
 @keyframes pulse-warn {
     0%, 100% { background: var(--red-bg); }
-    50% { background: #1a0808; }
+    50% { background: #5a0e0e; }
 }
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.12; } }
 
@@ -370,226 +402,195 @@ button:focus-visible,
 #toast {
     position: fixed; left: 50%; bottom: 120px; z-index: 10;
     transform: translate(-50%, 8px);
-    max-width: calc(100% - 40px);
-    padding: 12px 20px;
-    background: rgba(34, 34, 34, 0.96);
-    border: 1px solid var(--t3);
-    border-radius: 100px;
-    font-size: 0.85rem; font-weight: 700; color: var(--white);
-    white-space: nowrap;
+    width: max-content; max-width: calc(100% - 40px);
+    padding: 14px 20px; text-align: center;
+    background: rgba(51, 61, 75, 0.96); color: #fff;
+    border-radius: 16px; word-break: keep-all;
+    font-size: 0.94rem; font-weight: 500;
     opacity: 0; pointer-events: none;
     transition: opacity 0.2s, transform 0.2s;
 }
+#toast.top { bottom: auto; top: 64px; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* ═══════════════════════════════════════
    SHEETS (Preset Edit, Settings)
    ═══════════════════════════════════════ */
-#screen-preset-edit,
-#screen-settings {
-    background: var(--bg);
-}
-
 .sheet-header {
-    display: flex; align-items: center; gap: 8px;
-    padding: 4px 8px;
-    border-bottom: 1px solid var(--t4);
-    min-height: 56px;
+    display: flex; align-items: center;
+    width: 100%; max-width: 640px; min-height: 56px; margin: 0 auto; padding: 4px 8px;
 }
-.sheet-header h2 {
-    flex: 1; font-size: 1rem; font-weight: 800; text-align: center;
-}
-
-.btn-back {
-    background: none; border: none;
-    color: var(--t2); cursor: pointer;
-    padding: 12px; display: flex; align-items: center; justify-content: center;
-    min-width: 48px; min-height: 48px;
-}
-
-.btn-save {
-    min-width: 48px; min-height: 48px;
-    background: none; border: none;
-    color: var(--yellow); font-family: inherit;
-    font-size: 0.88rem; font-weight: 800;
-    cursor: pointer; padding: 0 12px;
-}
-
 .sheet-body {
-    flex: 1; overflow-y: auto;
+    flex: 1; min-height: 0; overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
-    padding: 4px 20px 32px;
+    padding-bottom: 24px;
 }
+.sheet-title { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; padding: 8px 4px 20px; }
+.sheet-title + .card-title { padding-top: 4px; }
+.sheet-footer { padding: 12px 20px 20px; }
 
-.form-section {
-    font-size: 0.65rem; font-weight: 800;
-    color: var(--t3); letter-spacing: 0.25em;
-    padding: 24px 0 10px;
+.row {
+    display: flex; align-items: center; justify-content: space-between;
+    min-height: 60px; padding: 8px 20px;
 }
-
-.form-divider { height: 1px; background: var(--t4); margin: 8px 0; }
-
-.form-group {
-    padding: 18px 0;
-    border-bottom: 1px solid var(--t4);
-}
-
-.form-label {
-    display: block; font-size: 0.75rem; font-weight: 800;
-    color: var(--t2); letter-spacing: 0.08em;
-    margin-bottom: 12px;
-}
+/* Margins instead of flex gap, which older Android WebViews don't support. */
+.row > * + *, .range-wrap > * + *, #timer-controls > * + * { margin-left: 12px; }
+.row-label { font-size: 1rem; font-weight: 500; color: var(--text); white-space: nowrap; }
+.field { padding: 12px 20px; }
+.field-label { display: block; margin-bottom: 10px; font-size: 0.9rem; font-weight: 500; color: var(--text-3); }
 
 .form-input {
-    width: 100%; height: 48px; padding: 0 14px;
-    font-family: inherit; font-size: 1rem; font-weight: 700;
-    background: var(--t5); border: 1.5px solid var(--t4);
-    border-radius: 10px; color: var(--white);
+    width: 100%; height: 54px; padding: 0 16px;
+    font-size: 1.06rem; font-weight: 500; color: var(--text);
+    background: var(--fill); border: 2px solid transparent; border-radius: 14px;
     user-select: text; -webkit-user-select: text;
 }
-.form-input:focus { outline: none; border-color: var(--yellow); }
+.form-input::placeholder { color: var(--text-3); }
+.form-input:focus { outline: none; border-color: var(--accent); background: var(--surface); }
 
-.time-stepper { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.time-stepper { display: flex; align-items: center; }
 .ts-display {
-    min-width: 100px; text-align: center;
-    font-size: 2rem; font-weight: 800; color: var(--white);
-    letter-spacing: 2px; font-variant-numeric: tabular-nums;
+    width: 76px; text-align: center;
+    font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums;
 }
-
 .stepper-btn {
-    width: 88px; height: 56px;
-    font-family: inherit; font-size: 1.1rem; font-weight: 800;
-    background: var(--t5); border: 1.5px solid var(--t4);
-    border-radius: 10px; color: var(--white);
-    cursor: pointer;
-    display: flex; align-items: center; justify-content: center;
+    width: 56px; height: 48px;
+    font-size: 1rem; font-weight: 600; color: var(--text-2);
+    background: var(--fill); border-radius: 14px;
 }
-.stepper-btn:active { background: var(--t4); }
-
-/* ── Settings Rows ── */
-.form-row {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 16px 0; border-bottom: 1px solid var(--t4);
-    gap: 12px; font-size: 0.88rem; font-weight: 700;
-}
-
-.form-hint {
-    padding: 10px 0 4px;
-    font-size: 0.75rem; font-weight: 700; line-height: 1.6;
-    color: var(--t2);
-}
+.stepper-btn:active { background: var(--fill-press); }
 
 .form-time {
-    height: 40px; padding: 0 10px;
-    font-family: inherit; font-size: 1rem; font-weight: 800;
-    background: var(--t5); border: 1.5px solid var(--t4);
-    border-radius: 10px; color: var(--yellow); color-scheme: dark;
+    height: 44px; padding: 0 12px;
+    font-size: 1rem; font-weight: 600; color: var(--accent-press);
+    background: var(--fill); border: none; border-radius: 12px; color-scheme: light;
 }
+.form-time:focus-visible { outline: 2px solid var(--accent); }
 
 /* ── Bell Selector ── */
-.bell-selector {
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 6px 0 10px;
-}
-.bell-selector.cols-3 { grid-template-columns: repeat(3, 1fr); }
+.bell-selector { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .bell-opt { position: relative; cursor: pointer; }
-.bell-opt input {
-    position: absolute; opacity: 0;
-    width: 1px; height: 1px; pointer-events: none;
-}
+.bell-opt input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .bell-opt span {
     display: flex; align-items: center; justify-content: center;
-    height: 44px; border-radius: 10px;
-    font-family: inherit; font-size: 0.78rem; font-weight: 800;
-    background: var(--t5); border: 1.5px solid var(--t4);
-    color: var(--t2); transition: all 0.15s;
+    height: 48px; border-radius: 14px;
+    font-size: 0.9rem; font-weight: 600; white-space: nowrap;
+    background: var(--fill); color: var(--text-2);
+    transition: background 0.15s, color 0.15s;
 }
-.bell-opt input:checked + span {
-    background: var(--yellow-bg);
-    border-color: var(--yellow);
-    color: var(--yellow);
+.bell-opt input:checked + span { background: var(--accent); color: #fff; }
+.bell-opt input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.segmented { grid-template-columns: repeat(3, 1fr); gap: 0; padding: 4px; background: var(--fill); border-radius: 14px; }
+.segmented .bell-opt span { height: 44px; border-radius: 11px; background: none; }
+.segmented .bell-opt input:checked + span {
+    background: var(--surface); color: var(--text);
+    box-shadow: 0 1px 4px rgba(0, 23, 51, 0.12);
 }
-.bell-opt input:focus-visible + span { outline: 2px solid var(--yellow); outline-offset: 2px; }
 
 /* ── Toggle ── */
-.toggle {
-    position: relative; width: 48px; height: 28px;
-    display: inline-block; flex-shrink: 0;
-}
+.toggle { position: relative; width: 52px; height: 32px; display: inline-block; flex-shrink: 0; }
 .toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
 .toggle-track {
     position: absolute; top: 0; right: 0; bottom: 0; left: 0;
-    background: var(--t4); border-radius: 28px;
-    cursor: pointer; transition: background 0.25s;
+    background: #8b95a1; border-radius: 32px;
+    cursor: pointer; transition: background 0.2s;
 }
 .toggle-track::before {
     content: ''; position: absolute;
-    width: 22px; height: 22px; left: 3px; top: 3px;
-    background: var(--white); border-radius: 50%;
-    transition: transform 0.25s;
+    width: 26px; height: 26px; left: 3px; top: 3px;
+    background: #fff; border-radius: 50%;
+    box-shadow: 0 1px 3px rgba(0, 23, 51, 0.2);
+    transition: transform 0.2s;
 }
-.toggle input:checked + .toggle-track { background: var(--yellow); }
+/* Larger touch area than the visible switch. */
+.toggle-track::after { content: ''; position: absolute; top: -8px; right: -8px; bottom: -8px; left: -8px; }
+.toggle input:checked + .toggle-track { background: var(--accent); }
 .toggle input:checked + .toggle-track::before { transform: translateX(20px); }
-.toggle input:focus-visible + .toggle-track { outline: 2px solid var(--yellow); outline-offset: 2px; }
+.toggle input:focus-visible + .toggle-track { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ── Range Slider ── */
-.range-wrap { display: flex; align-items: center; gap: 12px; }
+.range-wrap { display: flex; align-items: center; flex: 1; justify-content: flex-end; }
 .range-slider {
-    width: 140px; height: 4px;
-    -webkit-appearance: none; appearance: none;
-    background: var(--t4); border-radius: 2px; outline: none;
+    flex: 1; min-width: 80px; max-width: 280px; height: 6px;
+    -webkit-appearance: none; appearance: none; outline: none;
+    background: var(--fill-press);
+    background: linear-gradient(to right, var(--accent) var(--fill-to, 80%), var(--fill-press) var(--fill-to, 80%));
+    border-radius: 3px;
 }
 .range-slider::-webkit-slider-thumb {
     -webkit-appearance: none;
-    width: 22px; height: 22px; border-radius: 50%;
-    background: var(--yellow); cursor: pointer;
+    width: 26px; height: 26px; border-radius: 50%; cursor: pointer;
+    background: #fff; box-shadow: 0 1px 6px rgba(0, 23, 51, 0.28);
 }
 .range-slider::-moz-range-thumb {
-    width: 22px; height: 22px; border: none; border-radius: 50%;
-    background: var(--yellow); cursor: pointer;
+    width: 26px; height: 26px; border: none; border-radius: 50%; cursor: pointer;
+    background: #fff; box-shadow: 0 1px 6px rgba(0, 23, 51, 0.28);
 }
-.range-val {
-    min-width: 44px; text-align: right;
-    font-size: 0.85rem; font-weight: 800; color: var(--yellow);
-    font-variant-numeric: tabular-nums;
-}
+.range-slider:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
+.range-val { min-width: 48px; text-align: right; font-size: 0.97rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .btn-small {
-    height: 38px; padding: 0 18px;
-    font-family: inherit; font-size: 0.78rem; font-weight: 800;
-    background: var(--yellow-bg); border: 1.5px solid var(--yellow);
-    border-radius: 10px; color: var(--yellow); cursor: pointer;
+    height: 44px; padding: 0 18px;
+    font-size: 0.94rem; font-weight: 600;
+    background: var(--accent-soft); color: var(--accent-press); border-radius: 12px;
 }
-.btn-small:active { background: rgba(255, 214, 0, 0.15); }
+.btn-small:active { background: #c9e2ff; }
 
 .btn-danger {
-    width: 100%; height: 48px; margin-top: 24px;
-    font-family: inherit; font-size: 0.88rem; font-weight: 800;
-    background: rgba(239, 83, 80, 0.08); color: var(--red);
-    border: 1px solid rgba(239, 83, 80, 0.2);
-    border-radius: var(--radius); cursor: pointer;
-    transition: background 0.2s, border-color 0.2s;
+    width: 100%; height: 52px; margin-top: 8px;
+    font-size: 1rem; font-weight: 600;
+    background: none; color: var(--danger); border-radius: 16px;
+    transition: background 0.2s, color 0.2s;
 }
-.btn-danger.armed {
-    background: rgba(239, 83, 80, 0.2);
-    border-color: var(--red);
+.btn-danger:active { background: var(--danger-soft); }
+.btn-danger.armed { background: var(--danger); color: #fff; }
+
+.app-version { padding: 28px 0 4px; text-align: center; font-size: 0.84rem; color: var(--text-3); }
+
+/* ═══ Very small phones ═══ */
+@media (max-width: 359px) {
+    .row, .field { padding-left: 14px; padding-right: 14px; }
+    .row > * + * { margin-left: 8px; }
+    .stepper-btn { width: 48px; }
+    .ts-display { width: 66px; }
+    .bell-opt span { font-size: 0.82rem; }
 }
 
-.app-version {
-    padding: 28px 0 4px;
-    text-align: center;
-    font-size: 0.7rem; font-weight: 700;
-    color: var(--t3); letter-spacing: 0.06em;
+@media (max-width: 319px) {
+    .row > * + * { margin-left: 4px; }
+    .stepper-btn { width: 44px; }
+    .ts-display { width: 60px; }
+}
+
+/* ═══ Tablets: viewed from further away, so everything outside the countdown grows ═══ */
+@media (min-width: 700px) and (min-height: 600px) {
+    :root { --chrome: 300px; }
+    html { font-size: 20px; }
+    .page, .sheet-header { max-width: 760px; }
+    .btn-primary { height: 68px; max-width: 720px; }
+    #screen-dashboard { padding-bottom: 136px; }
+    .preset-card { min-height: 112px; padding-left: 28px; }
+    .preset-icon { width: 60px; height: 60px; }
+    .row { min-height: 76px; padding: 10px 28px; }
+    .field { padding: 16px 28px; }
+    .stepper-btn { width: 88px; height: 60px; }
+    .ts-display { width: 112px; }
+    .bell-opt span, .form-time, .btn-small { height: 56px; }
+    .segmented .bell-opt span { height: 52px; }
+    .form-input { height: 64px; }
+    .btn-ctrl, .btn-ctrl-primary { height: 76px; }
 }
 
 /* ═══ Safe Area ═══ */
 @supports (padding-top: env(safe-area-inset-top)) {
-    #screen-dashboard { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
-    .dash-header { padding-top: calc(44px + env(safe-area-inset-top)); }
-    .dash-bottom { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+    #screen-dashboard { padding-bottom: calc(136px + env(safe-area-inset-bottom)); }
+    .dash-header { padding-top: calc(28px + env(safe-area-inset-top)); }
+    .bottom-bar, .sheet-footer { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
     #screen-timer { padding-top: env(safe-area-inset-top); }
     #timer-controls { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
     #toast { bottom: calc(120px + env(safe-area-inset-bottom)); }
+    #toast.top { bottom: auto; top: calc(64px + env(safe-area-inset-top)); }
     .sheet-header { padding-top: calc(4px + env(safe-area-inset-top)); }
-    .sheet-body { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
 }

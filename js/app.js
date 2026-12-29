@@ -1,6 +1,8 @@
 (function () {
-    var APP_VERSION = '1.3.0';
+    var APP_VERSION = '1.4.0';
     var CONFIRM_MS = 2500;
+    // The confirming tap must be a separate tap, not the second half of a double tap.
+    var CONFIRM_MIN_MS = 400;
     // Taps this soon after a screen change are ignored, so a double tap can't hit the next screen.
     var GHOST_TAP_MS = 350;
     // Start/stop and reset/home each ignore a second tap this soon (double tap = one action).
@@ -8,6 +10,15 @@
     // A saved session older than this was closed on purpose, not lost to a crash or reload.
     var SESSION_RESTORE_MS = 2 * 60 * 1000;
     var SESSION_SAVE_EVERY_MS = 10 * 1000;
+    // Outside operating hours: an untouched idle/paused timer closes after this long...
+    var IDLE_CLOSE_MS = 5 * 60 * 1000;
+    // ...and a running one that nobody has touched for this long closes at the end of its round.
+    var RUN_CLOSE_MS = 2 * 60 * 60 * 1000;
+    // At closing time the screen is not dimmed under someone's fingers.
+    var DIM_IDLE_MS = 60 * 1000;
+    // An always-on screen reloads itself once a day to pick up updates, only while unattended.
+    var RELOAD_AFTER_MS = 24 * 60 * 60 * 1000;
+    var RELOAD_IDLE_MS = 10 * 60 * 1000;
     var $ = function (id) { return document.getElementById(id); };
     var S = Timer.State;
 
@@ -18,6 +29,18 @@
     var lastTickSec = -1;
     var lastScreenOnState = null;
     var lastScheduleActive = false;
+
+    // Monotonic: correcting the device clock must never make taps look "too soon" and be ignored.
+    function mono() {
+        return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+    }
+
+    var loadedAt = mono();
+    var lastTouchAt = mono();
+    // Operating hours ended while a timer was running: close it when the current round is over.
+    var closeAfterRound = false;
+    // Operating hours ended on another screen: dim once nobody is touching it.
+    var dimPending = false;
 
     var screens = {
         dashboard: $('screen-dashboard'),
@@ -35,6 +58,7 @@
         presetEmpty: $('preset-empty'),
         btnAddPreset: $('btn-add-preset'),
         btnAppSettings: $('btn-app-settings'),
+        timerStatus: $('timer-status'),
         countdown: $('countdown'),
         cdMinNum: $('cd-min-num'),
         cdSecLine: $('cd-sec-line'),
@@ -66,6 +90,11 @@
         toast: $('toast')
     };
 
+    // This script on an older index.html (slow network in the middle of an update): stay usable,
+    // and load the matching page once.
+    var pageOutdated = !els.timerStatus;
+    if (pageOutdated) els.timerStatus = document.createElement('div');
+
     function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
     function formatClock(totalSec) {
@@ -76,6 +105,8 @@
     var toastTimer = null;
     function showToast(msg) {
         els.toast.textContent = msg;
+        // On forms the bottom holds the save / delete buttons: show it at the top there.
+        els.toast.classList.toggle('top', currentScreen === 'settings' || currentScreen === 'presetEdit');
         els.toast.classList.add('show');
         clearTimeout(toastTimer);
         toastTimer = setTimeout(function () { els.toast.classList.remove('show'); }, 2200);
@@ -83,7 +114,15 @@
 
     // ── Navigation ──
     // Sub-screens are pushed onto browser history so the browser / Android back button works.
-    var lastScreenChangeAt = 0;
+    var lastScreenChangeAt = -GHOST_TAP_MS;
+
+    // The timer is dark, every other screen is light: match the browser bar / camera-notch strip.
+    function applyShellColor() {
+        var dark = currentScreen === 'timer';
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#000000' : '#f2f4f6');
+        Bridge.setDarkShell(dark);
+    }
 
     function setScreen(name) {
         var prev = currentScreen;
@@ -91,14 +130,20 @@
         if (prev === 'settings') applySoundSettings();
         if (prev === 'timer') {
             Sound.stopKeepAlive();
-            Settings.clearSession();
+            closeAfterRound = false;
+            clearOwnSession();
+            releaseTimerLock();
         }
         Object.keys(screens).forEach(function (k) {
             screens[k].classList.toggle('active', k === name);
         });
         currentScreen = name;
-        lastScreenChangeAt = Date.now();
-        if (name === 'timer') Sound.startKeepAlive();
+        applyShellColor();
+        lastScreenChangeAt = mono();
+        if (name === 'timer') {
+            Sound.startKeepAlive();
+            holdTimerLock();
+        }
         updateKeepScreenOn();
     }
 
@@ -114,8 +159,47 @@
         setScreen(name);
     }
 
+    // ── Unsaved changes ──
+    var savedForm = '';
+    var leaveArmedAt = -Infinity;
+
+    function formState() {
+        if (currentScreen === 'presetEdit') {
+            return JSON.stringify([els.peName.value, editRoundSec, editRestSec, editWarningSec]);
+        }
+        if (currentScreen === 'settings') {
+            return JSON.stringify([
+                els.asEnabled.checked, els.asStart.value, els.asEnd.value, els.asSound.checked,
+                els.asVolume.value, els.asVibrate.checked, els.asKiosk.checked,
+                checkedValue('bell-type', 1), checkedValue('bell-dur', 1)
+            ]);
+        }
+        return '';
+    }
+
+    function openForm(name) {
+        navigate(name);
+        savedForm = formState();
+        leaveArmedAt = -Infinity;
+    }
+
+    function isFormDirty() {
+        return formState() !== savedForm && (currentScreen === 'presetEdit' || currentScreen === 'settings');
+    }
+
+    // False (with a notice) the first time someone tries to leave a form with unsaved changes.
+    function mayLeaveForm() {
+        if (!isFormDirty()) return true;
+        var sinceArmed = mono() - leaveArmedAt;
+        if (sinceArmed < CONFIRM_MIN_MS) return false;
+        if (sinceArmed < CONFIRM_MS) return true;
+        leaveArmedAt = mono();
+        showToast('저장하지 않았어요. 한 번 더 누르면 나갑니다');
+        return false;
+    }
+
     document.addEventListener('click', function (e) {
-        if (Date.now() - lastScreenChangeAt < GHOST_TAP_MS) {
+        if (mono() - lastScreenChangeAt < GHOST_TAP_MS) {
             e.preventDefault();
             e.stopPropagation();
         }
@@ -126,6 +210,10 @@
         if (currentScreen === 'timer' && target !== 'timer' && Timer.getState() !== S.IDLE) {
             history.pushState({ screen: 'timer' }, '');
             showToast('리셋한 뒤 나갈 수 있어요');
+            return;
+        }
+        if (target !== currentScreen && !mayLeaveForm()) {
+            history.pushState({ screen: currentScreen }, '');
             return;
         }
         if (currentScreen === 'dashboard' && target !== 'dashboard') {
@@ -159,10 +247,17 @@
     function updateKeepScreenOn() {
         var timerOn = currentScreen === 'timer';
         var scheduleNow = isScheduleActive();
-        var shouldBeOn = timerOn || scheduleNow;
 
-        if (lastScheduleActive && !scheduleNow && !timerOn) Bridge.screenOff();
+        if (scheduleNow) closeAfterRound = false;
+        if (lastScheduleActive && !scheduleNow) {
+            if (!timerOn) dimPending = true;
+            else if (isTimerActive()) closeAfterRound = true;
+        }
         lastScheduleActive = scheduleNow;
+        if (scheduleNow || timerOn) dimPending = false;
+        if (dimPending && mono() - lastTouchAt >= DIM_IDLE_MS) dimScreen();
+
+        var shouldBeOn = timerOn || scheduleNow || dimPending;
 
         if (shouldBeOn !== lastScreenOnState) {
             lastScreenOnState = shouldBeOn;
@@ -170,7 +265,56 @@
         }
     }
 
+    function isTimerActive() {
+        var s = Timer.getState();
+        return s === S.RUNNING || s === S.RESTING;
+    }
+
+    function dimScreen() {
+        dimPending = false;
+        lastScreenOnState = false;
+        Bridge.keepScreenOn(false);
+        Bridge.screenOff();
+    }
+
+    function isAfterHours() {
+        return appSettings.scheduleEnabled && !isScheduleActive();
+    }
+
+    // A touch withdraws the "nobody is here" reason, but not the end of operating hours.
+    function shouldCloseAfterRound() {
+        return isAfterHours() && (closeAfterRound || mono() - lastTouchAt >= RUN_CLOSE_MS);
+    }
+
+    function closeTimerForNight() {
+        if (currentScreen !== 'timer' || !isAfterHours()) return;
+        Timer.reset();
+        navigate('dashboard');
+        dimScreen();
+    }
+
+    // A timer screen left open after operating hours must not stay lit (or ring) all night.
+    function closeForgottenTimer() {
+        if (currentScreen !== 'timer' || !isAfterHours()) return;
+        if (!isTimerActive()) {
+            if (mono() - lastTouchAt >= IDLE_CLOSE_MS) closeTimerForNight();
+        } else if (Timer.getState() === S.RESTING && shouldCloseAfterRound()) {
+            closeTimerForNight();
+        }
+    }
+
+    function reloadIfUnattended() {
+        var now = mono();
+        if (now - loadedAt < RELOAD_AFTER_MS || now - lastTouchAt < RELOAD_IDLE_MS) return;
+        if (currentScreen !== 'dashboard' || navigator.onLine === false) return;
+        // Without a service worker a failed reload would leave an error page on the wall.
+        if (!navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+        loadedAt = now;
+        location.reload();
+    }
+
     // ── Clock ──
+    var lastDrift = Date.now() - mono();
     var DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
     function updateClock() {
@@ -192,7 +336,14 @@
         }
 
         updateKeepScreenOn();
-        if (currentScreen === 'timer' && Date.now() - lastSessionSaveAt >= SESSION_SAVE_EVERY_MS) {
+        Bridge.retryWakeLock();
+        closeForgottenTimer();
+        reloadIfUnattended();
+        // The saved session is on the wall clock: write it again at once when that clock is corrected.
+        var drift = Date.now() - mono();
+        var clockChanged = Math.abs(drift - lastDrift) > 2000;
+        lastDrift = drift;
+        if (currentScreen === 'timer' && (clockChanged || mono() - lastSessionSaveAt >= SESSION_SAVE_EVERY_MS)) {
             saveSession();
         }
     }
@@ -208,9 +359,9 @@
         var sec = Math.round(ms / 1000);
         var m = Math.floor(sec / 60);
         var s = sec % 60;
-        if (m > 0 && s > 0) return m + 'm ' + s + 's';
-        if (m > 0) return m + 'm';
-        return s + 's';
+        if (m > 0 && s > 0) return m + '분 ' + s + '초';
+        if (m > 0) return m + '분';
+        return s + '초';
     }
 
     function renderPresets() {
@@ -222,8 +373,9 @@
             card.setAttribute('role', 'button');
             card.tabIndex = 0;
 
-            var accent = document.createElement('div');
-            accent.className = 'preset-accent';
+            var icon = document.createElement('div');
+            icon.className = 'preset-icon';
+            icon.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 2.5h5"/></svg>';
 
             var info = document.createElement('div');
             info.className = 'preset-info';
@@ -234,26 +386,23 @@
 
             var times = document.createElement('div');
             times.className = 'preset-times';
+            var restMs = Settings.getRestMs(p);
+            // Two unbreakable parts: a long pair wraps between them, never inside a time.
+            [
+                '스파링 ' + formatTagTime(Settings.getRoundMs(p)) + ' · ',
+                restMs > 0 ? '휴식 ' + formatTagTime(restMs) : '휴식 없음'
+            ].forEach(function (text) {
+                var part = document.createElement('span');
+                part.textContent = text;
+                times.appendChild(part);
+            });
 
-            var roundLabel = document.createElement('span');
-            roundLabel.className = 'preset-time preset-time-round';
-            roundLabel.textContent = formatTagTime(Settings.getRoundMs(p));
-            var sep = document.createElement('span');
-            sep.className = 'preset-time-sep';
-            sep.textContent = '/';
-            var restLabel = document.createElement('span');
-            restLabel.className = 'preset-time preset-time-rest';
-            restLabel.textContent = formatTagTime(Settings.getRestMs(p));
-
-            times.appendChild(roundLabel);
-            times.appendChild(sep);
-            times.appendChild(restLabel);
             info.appendChild(nm);
             info.appendChild(times);
 
             var editBtn = document.createElement('button');
             editBtn.type = 'button';
-            editBtn.className = 'preset-edit-btn';
+            editBtn.className = 'btn-icon preset-edit-btn';
             editBtn.setAttribute('aria-label', p.name + ' 편집');
             editBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>';
             editBtn.addEventListener('click', function (e) {
@@ -261,7 +410,7 @@
                 openPresetEdit(p);
             });
 
-            card.appendChild(accent);
+            card.appendChild(icon);
             card.appendChild(info);
             card.appendChild(editBtn);
             card.addEventListener('click', function () { startTimer(p); });
@@ -297,26 +446,69 @@
     var timerPreset = null;
     var lastSessionSaveAt = 0;
 
+    // Several tabs share one saved session: only the tab that wrote it may clear it.
+    var ownsSession = false;
+    var releaseLock = null;
+
+    function clearOwnSession() {
+        if (ownsSession) Settings.clearSession();
+        ownsSession = false;
+    }
+
+    // Held while the timer screen is open, so a second browser tab doesn't copy a running timer.
+    var TIMER_LOCK = 'bjj-timer-open';
+    var useLocks = !Bridge.isAndroidWebView() && !!(navigator.locks && navigator.locks.query);
+
+    function holdTimerLock() {
+        if (!useLocks || releaseLock) return;
+        var released = new Promise(function (resolve) { releaseLock = resolve; });
+        navigator.locks.request(TIMER_LOCK, { mode: 'shared' }, function () { return released; })
+            .catch(function () {});
+    }
+
+    function releaseTimerLock() {
+        if (releaseLock) releaseLock();
+        releaseLock = null;
+    }
+
     function saveSession() {
-        lastSessionSaveAt = Date.now();
+        lastSessionSaveAt = mono();
         if (currentScreen !== 'timer' || !timerPreset || Timer.getState() === S.IDLE) {
-            Settings.clearSession();
+            clearOwnSession();
             return;
         }
+        ownsSession = true;
         var snap = Timer.snapshot();
         snap.preset = timerPreset;
         snap.savedAt = Date.now();
+        snap.closeAfterRound = closeAfterRound;
+        snap.scheduleActive = lastScheduleActive;
         Settings.saveSession(snap);
     }
 
     // After a crash or reload in the middle of a class, continue the running timer.
     function restoreSession() {
         var snap = Settings.loadSession();
+        if (!snap) return;
+        if (!useLocks) {
+            resumeSession(snap);
+            return;
+        }
+        navigator.locks.query().then(function (state) {
+            var open = (state.held || []).some(function (l) { return l.name === TIMER_LOCK; });
+            if (!open && currentScreen === 'dashboard') resumeSession(snap);
+        }).catch(function () {});
+    }
+
+    function resumeSession(snap) {
         Settings.clearSession();
         if (!snap || !(Date.now() - snap.savedAt < SESSION_RESTORE_MS)) return;
         var preset = Settings.normalizePreset(snap.preset);
         if (!preset || !Timer.restore(snap, preset)) return;
         timerPreset = preset;
+        // Operating hours may have ended while the page was down.
+        closeAfterRound = !!snap.closeAfterRound;
+        lastScheduleActive = !!snap.scheduleActive;
         lastTickSec = Math.ceil(Timer.getStatus().remainingMs / 1000);
         history.pushState({ screen: 'timer' }, '');
         setScreen('timer');
@@ -348,6 +540,10 @@
             view.state = stateName;
             screens.timer.dataset.state = stateName;
         }
+        setText(els.timerStatus, 'status',
+            status.state === S.IDLE ? '준비'
+                : (status.phase === 'rest' ? '휴식' : '스파링') +
+                    (status.state === S.PAUSED ? ' · 일시정지' : ''));
         if (view.phase !== status.phase) {
             view.phase = status.phase;
             screens.timer.dataset.phase = status.phase;
@@ -389,12 +585,18 @@
         lastTickSec = -1;
         if (appSettings.soundOn) Sound.playRoundEnd(appSettings.bellType);
         if (appSettings.vibrateOn) Bridge.vibrate([200, 100, 200]);
+        // Before the next round's bell (1s later when there is no rest).
+        if (shouldCloseAfterRound()) {
+            setTimeout(function () {
+                if (isTimerActive() && shouldCloseAfterRound()) closeTimerForNight();
+            }, 800);
+        }
     });
 
     function debounced(fn) {
-        var lastAt = 0;
+        var lastAt = -CONTROL_DEBOUNCE_MS;
         return function () {
-            var now = Date.now();
+            var now = mono();
             if (now - lastAt < CONTROL_DEBOUNCE_MS) return;
             lastAt = now;
             fn();
@@ -404,8 +606,13 @@
     els.btnStart.addEventListener('click', debounced(function () {
         Sound.unlock();
         var s = Timer.getState();
+        // Operated by hand: someone is still here, so don't cut it short.
+        closeAfterRound = false;
         if (s === S.RUNNING || s === S.RESTING) Timer.pause();
-        else Timer.start();
+        else {
+            Timer.start();
+            if (appSettings.soundOn && Bridge.isMuted()) showToast('기기 음량이 너무 작아요. 벨이 안 들릴 수 있어요');
+        }
         saveSession();
     }));
 
@@ -415,6 +622,7 @@
             return;
         }
         lastTickSec = -1;
+        closeAfterRound = false;
         Timer.reset();
         saveSession();
     }));
@@ -425,11 +633,12 @@
     var editWarningSec = 10;
     var deleteArmed = false;
     var deleteArmTimer = null;
+    var deleteArmedAt = 0;
 
     function updateTimeDisplays() {
         els.peRoundDisplay.textContent = formatClock(editRoundSec);
         els.peRestDisplay.textContent = formatClock(editRestSec);
-        els.peWarningDisplay.textContent = editWarningSec + '초';
+        els.peWarningDisplay.textContent = editWarningSec > 0 ? editWarningSec + '초' : '끔';
     }
 
     function disarmDelete() {
@@ -459,7 +668,7 @@
             els.btnDeletePreset.classList.add('hidden');
         }
         updateTimeDisplays();
-        navigate('presetEdit');
+        openForm('presetEdit');
     }
 
     document.querySelectorAll('.ts-btn').forEach(function (btn) {
@@ -502,12 +711,14 @@
         if (!editingPresetId) return;
         if (!deleteArmed) {
             deleteArmed = true;
+            deleteArmedAt = mono();
             els.btnDeletePreset.textContent = '한 번 더 누르면 삭제됩니다';
             els.btnDeletePreset.classList.add('armed');
             clearTimeout(deleteArmTimer);
             deleteArmTimer = setTimeout(disarmDelete, CONFIRM_MS + 500);
             return;
         }
+        if (mono() - deleteArmedAt < CONFIRM_MIN_MS) return;
         disarmDelete();
         var id = editingPresetId;
         presets = presets.filter(function (x) { return x.id !== id; });
@@ -545,6 +756,7 @@
 
     function updateVolumeLabel() {
         els.asVolumeVal.textContent = readVolume() + '%';
+        els.asVolume.style.setProperty('--fill-to', readVolume() + '%');
     }
 
     function previewBell() {
@@ -564,7 +776,7 @@
         els.kioskSection.classList.toggle('hidden', !Bridge.supportsPinning());
         els.asKiosk.checked = appSettings.kioskMode;
         updateVolumeLabel();
-        navigate('settings');
+        openForm('settings');
     });
 
     els.btnSaveAppSettings.addEventListener('click', function () {
@@ -598,7 +810,9 @@
     });
 
     document.querySelectorAll('[data-close]').forEach(function (btn) {
-        btn.addEventListener('click', function () { navigate('dashboard'); });
+        btn.addEventListener('click', function () {
+            if (mayLeaveForm()) navigate('dashboard');
+        });
     });
 
     window.BJJApp = {
@@ -608,13 +822,18 @@
         },
         // Android back button. Returns 'exit' only when leaving the app is safe.
         onBack: function () {
+            if (mono() - lastScreenChangeAt < GHOST_TAP_MS) return 'handled';
             if (currentScreen === 'dashboard') return 'exit';
             if (currentScreen === 'timer' && Timer.getState() !== S.IDLE) {
                 showToast('리셋한 뒤 나갈 수 있어요');
                 return 'handled';
             }
-            navigate('dashboard');
+            if (mayLeaveForm()) navigate('dashboard');
             return 'handled';
+        },
+        // The app came back after being left: restore the pinning the settings ask for.
+        onReturn: function () {
+            if (appSettings.kioskMode && !Bridge.isPinned()) Bridge.setPinned(true);
         }
     };
 
@@ -630,11 +849,17 @@
     });
 
     // Browsers keep audio locked until a touch; any tap anywhere unlocks it.
-    document.addEventListener('pointerdown', function () { Sound.unlock(); }, true);
+    document.addEventListener('pointerdown', function () {
+        lastTouchAt = mono();
+        Sound.unlock();
+    }, true);
 
-    // Browser only: warn before a reload or tab close would wipe a running timer.
+    document.addEventListener('keydown', function () { lastTouchAt = mono(); }, true);
+
+    // Browser only: warn before leaving would wipe a running timer or unsaved changes. (Chrome lets a
+    // second Back skip history entries added without a tap, so popstate alone can't stop it.)
     window.addEventListener('beforeunload', function (e) {
-        if (Bridge.isAndroidWebView() || Timer.getState() === S.IDLE) return;
+        if (Bridge.isAndroidWebView() || (Timer.getState() === S.IDLE && !isFormDirty())) return;
         e.preventDefault();
         e.returnValue = '';
     });
@@ -643,10 +868,21 @@
     history.replaceState({ screen: 'dashboard' }, '');
     els.appVersion.textContent =
         'BJJ Timer v' + APP_VERSION + (Bridge.isAndroidWebView() ? ' · Android' : ' · Web');
+    applyShellColor();
     applySoundSettings();
     renderPresets();
     restoreSession();
     scheduleClock();
     // Kiosk mode: pin again on every launch (pinning doesn't survive a restart).
     if (appSettings.kioskMode && Bridge.supportsPinning() && !Bridge.isPinned()) Bridge.setPinned(true);
+
+    if (pageOutdated) {
+        setTimeout(function () {
+            try {
+                if (sessionStorage.getItem('bjj-outdated-reload')) return;
+                sessionStorage.setItem('bjj-outdated-reload', '1');
+            } catch (e) { return; }
+            if (window.BJJApp.canReload()) location.reload();
+        }, 1500);
+    }
 })();

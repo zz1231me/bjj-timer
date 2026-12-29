@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+// Release signing lives outside this (public) repository. local.properties points to it:
+//   signing.properties=/path/to/signing.properties  (storeFile, storePassword, keyAlias, keyPassword)
+fun loadProps(f: File) = Properties().apply { if (f.isFile) f.inputStream().use { load(it) } }
+val signingPath: String? = loadProps(rootProject.file("local.properties")).getProperty("signing.properties")
+val signing = signingPath?.let { loadProps(File(it)) }?.takeIf { it.containsKey("storeFile") }
 
 android {
     namespace = "com.bjjtimer.app"
@@ -11,12 +19,22 @@ android {
         applicationId = "com.bjjtimer.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
+    }
+
+    signingConfigs {
+        if (signing != null) create("release") {
+            storeFile = File(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("keyPassword")
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
