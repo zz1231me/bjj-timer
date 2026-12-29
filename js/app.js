@@ -1,5 +1,5 @@
 (function () {
-    var APP_VERSION = '1.4.0';
+    var APP_VERSION = '1.4.1';
     var CONFIRM_MS = 2500;
     // The confirming tap must be a separate tap, not the second half of a double tap.
     var CONFIRM_MIN_MS = 400;
@@ -139,6 +139,8 @@
         });
         currentScreen = name;
         applyShellColor();
+        // A notice about the screen just left ("press again to leave") is out of date.
+        els.toast.classList.remove('show');
         lastScreenChangeAt = mono();
         if (name === 'timer') {
             Sound.startKeepAlive();
@@ -367,7 +369,7 @@
     function renderPresets() {
         els.presetList.innerHTML = '';
         els.presetEmpty.classList.toggle('hidden', presets.length > 0);
-        presets.forEach(function (p) {
+        presets.forEach(function (p, index) {
             var card = document.createElement('div');
             card.className = 'preset-card';
             card.setAttribute('role', 'button');
@@ -375,7 +377,9 @@
 
             var icon = document.createElement('div');
             icon.className = 'preset-icon';
-            icon.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 2.5h5"/></svg>';
+            // The number is also the key that opens this preset.
+            if (index < 9) icon.textContent = String(index + 1);
+            else icon.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 2.5h5"/></svg>';
 
             var info = document.createElement('div');
             info.className = 'preset-info';
@@ -814,6 +818,55 @@
             if (mayLeaveForm()) navigate('dashboard');
         });
     });
+
+    // ── Keyboard ──
+    // Space: start / pause / resume. 1-9: open that preset. Esc: back.
+    var escArmedAt = -Infinity;
+
+    function escape() {
+        if (currentScreen === 'dashboard' || mono() - lastScreenChangeAt < GHOST_TAP_MS) return;
+        if (currentScreen !== 'timer' || Timer.getState() === S.IDLE) {
+            if (mayLeaveForm()) navigate('dashboard');
+            return;
+        }
+        // A stray Esc must not end a round: it has to be paused first, then confirmed.
+        if (isTimerActive()) {
+            showToast('일시정지한 뒤 나갈 수 있어요');
+            return;
+        }
+        var sinceArmed = mono() - escArmedAt;
+        if (sinceArmed < CONFIRM_MIN_MS) return;
+        if (sinceArmed >= CONFIRM_MS) {
+            escArmedAt = mono();
+            showToast('한 번 더 누르면 리셋하고 나갑니다');
+            return;
+        }
+        escArmedAt = -Infinity;
+        Timer.reset();
+        navigate('dashboard');
+    }
+
+    function isSpace(e) { return e.key === ' ' || e.code === 'Space'; }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            if (!e.repeat) escape();
+        } else if (currentScreen === 'timer' && isSpace(e)) {
+            // Always start / pause, even when another button has the focus.
+            e.preventDefault();
+            if (!e.repeat) els.btnStart.click();
+        } else if (currentScreen === 'dashboard' && !e.repeat && /^[1-9]$/.test(e.key)) {
+            var preset = presets[Number(e.key) - 1];
+            if (preset && mono() - lastScreenChangeAt >= GHOST_TAP_MS) startTimer(preset);
+        }
+    }, true);
+
+    // A focused button is pressed when Space is released; the keydown above already handled it.
+    document.addEventListener('keyup', function (e) {
+        if (currentScreen === 'timer' && isSpace(e)) e.preventDefault();
+    }, true);
 
     window.BJJApp = {
         // Lets the Android shell refresh the page only when nothing is in progress.

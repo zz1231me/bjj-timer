@@ -152,6 +152,7 @@ button:focus-visible,
     width: 48px; height: 48px; flex-shrink: 0; margin-right: 16px;
     display: flex; align-items: center; justify-content: center;
     background: var(--accent-soft); color: var(--accent); border-radius: 16px;
+    font-size: 1.3rem; font-weight: 700;
 }
 .preset-info { flex: 1; min-width: 0; }
 .preset-name {
@@ -546,6 +547,11 @@ button:focus-visible,
 }
 .btn-danger:active { background: var(--danger-soft); }
 .btn-danger.armed { background: var(--danger); color: #fff; }
+
+/* Only where a mouse, and so most likely a keyboard, is connected. */
+#keyboard-help { display: none; }
+@media (hover: hover) and (pointer: fine) { #keyboard-help { display: block; } }
+.key { font-size: 0.94rem; font-weight: 500; color: var(--text-3); text-align: right; }
 
 .app-version { padding: 28px 0 4px; text-align: center; font-size: 0.84rem; color: var(--text-3); }
 

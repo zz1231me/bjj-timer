@@ -15,7 +15,7 @@
     <link rel="preload" href="fonts/Pretendard-SemiBold.subset.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/Pretendard-Bold.subset.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/Pretendard-ExtraBold.subset.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="css/style.css?v=20">
+    <link rel="stylesheet" href="css/style.css?v=21">
 </head>
 <body>
     <div id="app">
@@ -196,6 +196,14 @@
                         </div>
                         <p class="hint">켜면 홈·최근 앱 버튼으로 앱을 나갈 수 없어요. 처음 켤 때 확인 창이 뜨면 확인을 눌러 주세요. 앱을 다시 켜도 자동으로 고정되고, 여기서 끄면 풀려요.</p>
                     </div>
+                    <div id="keyboard-help">
+                        <h3 class="card-title">키보드</h3>
+                        <div class="card">
+                            <div class="row"><span class="row-label">숫자 1~9</span><span class="key">프리셋 열기</span></div>
+                            <div class="row"><span class="row-label">스페이스바</span><span class="key">시작 · 일시정지 · 계속</span></div>
+                            <div class="row"><span class="row-label">ESC</span><span class="key">뒤로 가기</span></div>
+                        </div>
+                    </div>
                     <div id="app-version" class="app-version"></div>
                 </div>
             </div>
@@ -205,11 +213,11 @@
         <div id="toast" role="status" aria-live="polite"></div>
     </div>
 
-    <script src="js/settings.js?v=20"></script>
-    <script src="js/sound.js?v=20"></script>
-    <script src="js/bridge.js?v=20"></script>
-    <script src="js/timer.js?v=20"></script>
-    <script src="js/app.js?v=20"></script>
+    <script src="js/settings.js?v=21"></script>
+    <script src="js/sound.js?v=21"></script>
+    <script src="js/bridge.js?v=21"></script>
+    <script src="js/timer.js?v=21"></script>
+    <script src="js/app.js?v=21"></script>
     <script>
     // A script failed to load (network dropped mid-update): try again instead of a dead screen.
     if (!window.BJJApp) setTimeout(function () { location.reload(); }, 5000);
