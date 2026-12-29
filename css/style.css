@@ -46,7 +46,7 @@
     --t5: #111;
     --radius: 12px;
     /* Height of everything on the timer screen except the digits (for browsers without cqh). */
-    --chrome: 240px;
+    --chrome: 195px;
 }
 
 html, body {
@@ -182,21 +182,6 @@ button:focus-visible,
     background: var(--bg);
     transition: background 0.6s ease;
 }
-
-/* Says in words what the colours say, readable from across the mat. */
-#timer-status {
-    padding: 14px 16px 0;
-    text-align: center;
-    font-size: 32px;
-    font-size: clamp(26px, 6vmin, 60px);
-    font-weight: 800; line-height: 1.2;
-    color: var(--t1);
-}
-#screen-timer[data-state="running"] #timer-status,
-#screen-timer[data-state="warning"] #timer-status,
-#screen-timer[data-state="paused"][data-phase="round"] #timer-status { color: #ff8a80; }
-#screen-timer[data-state="resting"] #timer-status,
-#screen-timer[data-state="paused"][data-phase="rest"] #timer-status { color: #90caf9; }
 
 #timer-body {
     flex: 1;
@@ -572,7 +557,7 @@ button:focus-visible,
 
 /* ═══ Tablets: viewed from further away, so everything outside the countdown grows ═══ */
 @media (min-width: 700px) and (min-height: 600px) {
-    :root { --chrome: 300px; }
+    :root { --chrome: 230px; }
     html { font-size: 20px; }
     .page, .sheet-header { max-width: 760px; }
     .btn-primary { height: 68px; max-width: 720px; }

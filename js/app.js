@@ -1,5 +1,5 @@
 (function () {
-    var APP_VERSION = '1.4.1';
+    var APP_VERSION = '1.4.2';
     var CONFIRM_MS = 2500;
     // The confirming tap must be a separate tap, not the second half of a double tap.
     var CONFIRM_MIN_MS = 400;
@@ -58,7 +58,6 @@
         presetEmpty: $('preset-empty'),
         btnAddPreset: $('btn-add-preset'),
         btnAppSettings: $('btn-app-settings'),
-        timerStatus: $('timer-status'),
         countdown: $('countdown'),
         cdMinNum: $('cd-min-num'),
         cdSecLine: $('cd-sec-line'),
@@ -89,11 +88,6 @@
         appVersion: $('app-version'),
         toast: $('toast')
     };
-
-    // This script on an older index.html (slow network in the middle of an update): stay usable,
-    // and load the matching page once.
-    var pageOutdated = !els.timerStatus;
-    if (pageOutdated) els.timerStatus = document.createElement('div');
 
     function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
@@ -544,10 +538,6 @@
             view.state = stateName;
             screens.timer.dataset.state = stateName;
         }
-        setText(els.timerStatus, 'status',
-            status.state === S.IDLE ? '준비'
-                : (status.phase === 'rest' ? '휴식' : '스파링') +
-                    (status.state === S.PAUSED ? ' · 일시정지' : ''));
         if (view.phase !== status.phase) {
             view.phase = status.phase;
             screens.timer.dataset.phase = status.phase;
@@ -928,14 +918,4 @@
     scheduleClock();
     // Kiosk mode: pin again on every launch (pinning doesn't survive a restart).
     if (appSettings.kioskMode && Bridge.supportsPinning() && !Bridge.isPinned()) Bridge.setPinned(true);
-
-    if (pageOutdated) {
-        setTimeout(function () {
-            try {
-                if (sessionStorage.getItem('bjj-outdated-reload')) return;
-                sessionStorage.setItem('bjj-outdated-reload', '1');
-            } catch (e) { return; }
-            if (window.BJJApp.canReload()) location.reload();
-        }, 1500);
-    }
 })();

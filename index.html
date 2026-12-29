@@ -15,7 +15,7 @@
     <link rel="preload" href="fonts/Pretendard-SemiBold.subset.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/Pretendard-Bold.subset.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/Pretendard-ExtraBold.subset.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="css/style.css?v=21">
+    <link rel="stylesheet" href="css/style.css?v=22">
 </head>
 <body>
     <div id="app">
@@ -47,7 +47,6 @@
         <!-- 타이머 -->
         <div id="screen-timer" class="screen" data-state="idle" data-phase="round">
             <div id="timer-bar-top" class="bar"><div id="timer-bar-top-fill" class="bar-fill"></div></div>
-            <div id="timer-status">준비</div>
             <div id="timer-body">
                 <div id="countdown" class="two-line" role="timer">
                     <div id="cd-min-line"><span id="cd-min-num">5</span><span class="unit">m</span></div>
@@ -213,11 +212,11 @@
         <div id="toast" role="status" aria-live="polite"></div>
     </div>
 
-    <script src="js/settings.js?v=21"></script>
-    <script src="js/sound.js?v=21"></script>
-    <script src="js/bridge.js?v=21"></script>
-    <script src="js/timer.js?v=21"></script>
-    <script src="js/app.js?v=21"></script>
+    <script src="js/settings.js?v=22"></script>
+    <script src="js/sound.js?v=22"></script>
+    <script src="js/bridge.js?v=22"></script>
+    <script src="js/timer.js?v=22"></script>
+    <script src="js/app.js?v=22"></script>
     <script>
     // A script failed to load (network dropped mid-update): try again instead of a dead screen.
     if (!window.BJJApp) setTimeout(function () { location.reload(); }, 5000);
