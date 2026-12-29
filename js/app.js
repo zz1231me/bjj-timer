@@ -1,5 +1,5 @@
 (function () {
-    var APP_VERSION = '1.4.3';
+    var APP_VERSION = '1.4.4';
     var CONFIRM_MS = 2500;
     // The confirming tap must be a separate tap, not the second half of a double tap.
     var CONFIRM_MIN_MS = 400;
@@ -554,9 +554,9 @@
         setText(els.timerBarElapsed, 'elapsed', formatClock(Math.floor((status.totalMs - status.remainingMs) / 1000)));
         setText(els.timerBarTotal, 'total', formatClock(Math.round(status.totalMs / 1000)));
 
-        // Final-10-second ticks; skipped on a period's first second so they don't clash with the bell.
+        // Ticks during the preset's end warning (0 = none); skipped on a period's first second so they don't clash with the bell.
         var totalSec = Math.ceil(status.totalMs / 1000);
-        if (active && sec >= 1 && sec <= 10 && sec < totalSec && sec !== lastTickSec) {
+        if (active && sec >= 1 && sec <= status.warningSec && sec < totalSec && sec !== lastTickSec) {
             lastTickSec = sec;
             if (appSettings.soundOn) Sound.playCountTick();
             if (appSettings.vibrateOn) Bridge.vibrate(30);
